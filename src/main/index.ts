@@ -1,0 +1,492 @@
+import {
+  app,
+  BrowserWindow,
+  Tray,
+  Menu,
+  globalShortcut,
+  ipcMain,
+  nativeImage,
+  Notification,
+  dialog,
+  shell,
+  session,
+  screen,
+  protocol,
+  net
+} from 'electron'
+import { pathToFileURL } from 'node:url'
+import { join, basename, extname } from 'node:path'
+import { homedir, userInfo } from 'node:os'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync, cpSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { OneDb } from './db/database'
+import { Assistant } from './assistant'
+import { claudeHealth, setClaudePath } from './ai/claude'
+import { isBackupDue, isScheduleDue } from './scheduler'
+import type { ItemQuery, NewItem, Settings } from '../shared/types'
+
+const isDev = !app.isPackaged && !!process.env.ELECTRON_RENDERER_URL
+
+// Serve the UI from a secure custom scheme so the mic, Cache API (for the local Whisper model) and fetch all work.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
+])
+app.setAppUserModelId('com.ameetpandey.one')
+if (process.env.ONE_USER_DATA) app.setPath('userData', process.env.ONE_USER_DATA)
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+}
+
+const dataDir = join(app.getPath('userData'), 'data')
+const paths = {
+  dataDir,
+  dbPath: join(dataDir, 'one.db'),
+  attachmentsDir: join(dataDir, 'files'),
+  trashDir: join(dataDir, 'trash'),
+  mcpScript: join(__dirname, 'mcp.js').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'),
+  nodeExe: process.execPath
+}
+mkdirSync(dataDir, { recursive: true })
+const db = new OneDb(paths.dbPath)
+
+function defaultBackupFolder(): string {
+  const od = process.env.OneDrive || process.env.OneDriveConsumer
+  return od ? join(od, 'One Backups') : ''
+}
+
+const DEFAULTS: Settings = {
+  claudePath: '',
+  approvedFolders: [homedir()],
+  hotkey: 'CommandOrControl+Shift+Space',
+  wakeWordEnabled: true,
+  wakeWord: 'ziko',
+  voiceName: '',
+  language: 'auto',
+  backupFolder: defaultBackupFolder(),
+  startWithWindows: true,
+  sortModel: 'haiku',
+  chatModel: 'sonnet',
+  userName: userInfo().username
+}
+
+function getSettings(): Settings {
+  return { ...DEFAULTS, ...db.getSetting<Partial<Settings>>('settings', {}) }
+}
+
+function saveSettings(patch: Partial<Settings>): Settings {
+  const next = { ...getSettings(), ...patch }
+  db.setSetting('settings', next)
+  db.setSetting('approvedFolders', next.approvedFolders) // read by the MCP tools
+  applySettings(next)
+  return next
+}
+
+let mainWin: BrowserWindow | null = null
+let captureWin: BrowserWindow | null = null
+let tray: Tray | null = null
+let quitting = false
+let registeredHotkey = ''
+
+function broadcast(channel: string, ...args: unknown[]): void {
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, ...args)
+}
+
+const assistant = new Assistant(db, paths, getSettings, {
+  onChanged: () => broadcast('data:changed'),
+  onZiko: (s) => broadcast('ziko:state', s)
+})
+assistant.ensureDirs()
+
+function iconPath(name: string): string {
+  const packaged = join(process.resourcesPath ?? '', 'resources', name)
+  return existsSync(packaged) ? packaged : join(__dirname, '../../resources', name)
+}
+
+function loadRoute(win: BrowserWindow, route: string): void {
+  if (isDev) win.loadURL(`${process.env.ELECTRON_RENDERER_URL}#${route}`)
+  else win.loadURL(`app://one/index.html#${route}`)
+}
+
+function createMainWindow(show: boolean): void {
+  mainWin = new BrowserWindow({
+    width: 1180,
+    height: 780,
+    minWidth: 860,
+    minHeight: 560,
+    show: false,
+    title: 'One',
+    icon: iconPath('icon.png'),
+    backgroundColor: '#0f1115',
+    autoHideMenuBar: true,
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false }
+  })
+  mainWin.once('ready-to-show', () => show && mainWin?.show())
+  mainWin.on('close', (e) => {
+    if (!quitting) {
+      e.preventDefault()
+      mainWin?.hide()
+    }
+  })
+  mainWin.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  loadRoute(mainWin, '/')
+}
+
+function showMain(route?: string): void {
+  if (!mainWin) createMainWindow(true)
+  if (route) mainWin!.webContents.send('nav', route)
+  mainWin!.show()
+  mainWin!.focus()
+}
+
+function createCaptureWindow(): void {
+  captureWin = new BrowserWindow({
+    width: 640,
+    height: 220,
+    show: false,
+    frame: false,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    transparent: true,
+    icon: iconPath('icon.png'),
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false }
+  })
+  captureWin.on('blur', () => captureWin?.hide())
+  captureWin.on('close', (e) => {
+    if (!quitting) {
+      e.preventDefault()
+      captureWin?.hide()
+    }
+  })
+  loadRoute(captureWin, '/capture')
+}
+
+function toggleCapture(): void {
+  if (!captureWin) createCaptureWindow()
+  if (captureWin!.isVisible()) return captureWin!.hide()
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  captureWin!.setPosition(Math.round(workArea.x + (workArea.width - 640) / 2), Math.round(workArea.y + workArea.height * 0.25))
+  captureWin!.show()
+  captureWin!.focus()
+  captureWin!.webContents.send('capture:focus')
+}
+
+function createTray(): void {
+  tray = new Tray(nativeImage.createFromPath(iconPath('tray.png')))
+  tray.setToolTip('One — say "Hey Ziko" or press Ctrl+Shift+Space')
+  const menu = Menu.buildFromTemplate([
+    { label: 'Open One', click: () => showMain() },
+    { label: 'Quick capture', accelerator: 'CommandOrControl+Shift+Space', click: () => toggleCapture() },
+    { label: 'Talk to Ziko', click: () => showMain('/ask?voice=1') },
+    { type: 'separator' },
+    {
+      label: 'Listen for "Hey Ziko"',
+      type: 'checkbox',
+      checked: getSettings().wakeWordEnabled,
+      click: (mi) => {
+        saveSettings({ wakeWordEnabled: mi.checked })
+        broadcast('settings:changed')
+      }
+    },
+    { type: 'separator' },
+    {
+      label: 'Quit One',
+      click: () => {
+        quitting = true
+        app.quit()
+      }
+    }
+  ])
+  tray.setContextMenu(menu)
+  tray.on('click', () => showMain())
+}
+
+function applySettings(s: Settings): void {
+  setClaudePath(s.claudePath)
+  if (registeredHotkey !== s.hotkey) {
+    if (registeredHotkey) globalShortcut.unregister(registeredHotkey)
+    try {
+      if (globalShortcut.register(s.hotkey, toggleCapture)) registeredHotkey = s.hotkey
+    } catch {
+      registeredHotkey = ''
+    }
+  }
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.startWithWindows, args: ['--hidden'] })
+}
+
+function notify(title: string, body: string, route?: string): void {
+  broadcast('notify', { title, body })
+  if (!Notification.isSupported()) return
+  const n = new Notification({ title, body, icon: iconPath('icon.png') })
+  n.on('click', () => showMain(route))
+  n.show()
+}
+
+// ---------------- background ticker: reminders, schedules, backups ----------------
+
+const running = new Set<string>()
+
+async function runSchedule(id: string): Promise<string> {
+  const s = db.listSchedules().find((x) => x.id === id)
+  if (!s) throw new Error('Schedule not found')
+  if (running.has(id)) return 'Already running'
+  running.add(id)
+  db.markScheduleRun(id, 'Running…')
+  broadcast('ziko:state', 'working')
+  try {
+    const out = await assistant.runJob(s.prompt)
+    db.markScheduleRun(id, out)
+    notify(`Ziko · ${s.name}`, out.slice(0, 240), '/schedules')
+    broadcast('ziko:state', 'done')
+    return out
+  } catch (e) {
+    const msg = `Failed: ${(e as Error).message}`
+    db.markScheduleRun(id, msg)
+    notify(`Ziko · ${s.name}`, msg, '/schedules')
+    broadcast('ziko:state', 'error')
+    return msg
+  } finally {
+    running.delete(id)
+    broadcast('data:changed')
+  }
+}
+
+function backupNow(): string | null {
+  const s = getSettings()
+  if (!s.backupFolder) return null
+  mkdirSync(s.backupFolder, { recursive: true })
+  const stamp = new Date().toISOString().slice(0, 10)
+  const file = join(s.backupFolder, `one-${stamp}.db`)
+  const tmp = file + '.tmp'
+  if (existsSync(tmp)) rmSync(tmp)
+  db.backupTo(tmp)
+  renameSync(tmp, file)
+  db.setSetting('lastBackupAt', new Date().toISOString())
+  return file
+}
+
+let lastSortRetry = 0
+async function tick(): Promise<void> {
+  const now = new Date()
+  for (const it of db.dueReminders(now.toISOString())) {
+    db.markReminded(it.id)
+    notify(`⏰ ${it.title}`, it.dueAt ? `Due ${new Date(it.dueAt).toLocaleString()}` : 'Reminder from Ziko', '/tasks')
+    broadcast('ziko:state', 'reminder')
+  }
+  for (const s of db.listSchedules()) if (isScheduleDue(s, now)) void runSchedule(s.id)
+  if (isBackupDue(db.getSetting<string | null>('lastBackupAt', null), now)) {
+    try {
+      backupNow()
+      db.purgeTrash(30)
+    } catch {
+      /* backup folder unavailable; try next tick */
+    }
+  }
+  if (Date.now() - lastSortRetry > 5 * 60000) {
+    lastSortRetry = Date.now()
+    void assistant.sortPending()
+  }
+}
+
+// ---------------- IPC ----------------
+
+function addFiles(filePaths: string[], itemId: string | null) {
+  return filePaths.map((p) => {
+    const id = randomUUID()
+    const dest = join(paths.attachmentsDir, `${id.slice(0, 8)}-${basename(p)}`)
+    if (statSync(p).isDirectory()) cpSync(p, dest, { recursive: true })
+    else copyFileSync(p, dest)
+    return db.addAttachment({ itemId, name: basename(p), path: dest, mime: extname(p).slice(1).toLowerCase(), size: statSync(p).size })
+  })
+}
+
+const chatAborts = new Map<string, AbortController>()
+
+function registerIpc(): void {
+  const MUTATING = new Set(['schedules:save', 'schedules:delete', 'chat:new', 'chat:delete', 'settings:set'])
+  const h = (ch: string, fn: (...a: any[]) => unknown): void => {
+    ipcMain.handle(ch, async (_e, ...args) => {
+      const r = await fn(...args)
+      if (MUTATING.has(ch)) broadcast('data:changed')
+      return r
+    })
+  }
+  h('items:list', (q: ItemQuery) => db.listItems(q))
+  h('items:get', (id: string) => db.getItem(id))
+  h('items:create', (input: NewItem) => {
+    const it = db.createItem(input)
+    broadcast('data:changed')
+    return it
+  })
+  h('items:capture', (text: string, filePaths: string[] = []) => {
+    const it = db.createItem({ type: 'note', rawDump: text, title: text.slice(0, 80), sortState: 0 })
+    if (filePaths.length) addFiles(filePaths, it.id)
+    broadcast('data:changed')
+    assistant.sortItem(it.id).catch(() => undefined)
+    return it
+  })
+  h('items:update', (id: string, patch: NewItem) => {
+    const it = db.updateItem(id, patch)
+    broadcast('data:changed')
+    return it
+  })
+  h('items:delete', (id: string) => {
+    db.deleteItem(id)
+    broadcast('data:changed')
+  })
+  h('items:restore', (id: string) => {
+    db.restoreItem(id)
+    broadcast('data:changed')
+  })
+  h('items:resort', (id: string) => assistant.sortItem(id))
+  h('activity:list', () => db.listActivity(200))
+  h('activity:undo', (id: string) => {
+    const r = db.undoActivity(id)
+    if (r.startsWith('file:')) {
+      const [to, from] = r.slice(5).split('=>')
+      if (existsSync(from)) throw new Error('The original location is taken; cannot undo.')
+      renameSync(to, from)
+      db.db.prepare('DELETE FROM activity_log WHERE id = ?').run(id)
+      broadcast('data:changed')
+      return `Restored ${from}`
+    }
+    broadcast('data:changed')
+    return r
+  })
+  h('attachments:add', (filePaths: string[], itemId: string | null) => {
+    const out = addFiles(filePaths, itemId)
+    broadcast('data:changed')
+    return out
+  })
+  h('attachments:pick', async (itemId: string | null) => {
+    const r = await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'] })
+    if (r.canceled) return []
+    const out = addFiles(r.filePaths, itemId)
+    broadcast('data:changed')
+    return out
+  })
+  h('attachments:list', (itemId?: string) => db.listAttachments(itemId))
+  h('attachments:open', (p: string) => shell.openPath(p))
+  h('attachments:delete', (id: string) => {
+    const a = db.deleteAttachment(id)
+    if (a && existsSync(a.path)) {
+      mkdirSync(paths.trashDir, { recursive: true })
+      renameSync(a.path, join(paths.trashDir, `${Date.now()}-${basename(a.path)}`))
+    }
+    broadcast('data:changed')
+  })
+  h('scan:image', async (dataUrl: string) => {
+    const m = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(dataUrl)
+    if (!m) throw new Error('Not an image')
+    const name = `scan-${new Date().toISOString().replace(/[:.]/g, '-')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`
+    const dest = join(paths.attachmentsDir, name)
+    writeFileSync(dest, Buffer.from(m[2], 'base64'))
+    const att = db.addAttachment({ itemId: null, name, path: dest, mime: m[1], size: statSync(dest).size })
+    return assistant.scan(dest, att.id)
+  })
+  h('scan:file', async (filePath: string) => {
+    const [att] = addFiles([filePath], null)
+    return assistant.scan(att.path, att.id)
+  })
+  h('chat:sessions', () => db.listChatSessions())
+  h('chat:new', (title?: string) => db.createChatSession(title || 'New chat'))
+  h('chat:messages', (id: string) => db.listChatMessages(id))
+  h('chat:delete', (id: string) => db.deleteChatSession(id))
+  h('chat:send', async (sessionId: string, text: string) => {
+    const ac = new AbortController()
+    chatAborts.set(sessionId, ac)
+    try {
+      return await assistant.chat(sessionId, text, (d) => broadcast('chat:delta', sessionId, d), ac.signal)
+    } finally {
+      chatAborts.delete(sessionId)
+    }
+  })
+  h('chat:stop', (sessionId: string) => chatAborts.get(sessionId)?.abort())
+  h('schedules:list', () => db.listSchedules())
+  h('schedules:save', (s) => db.saveSchedule(s))
+  h('schedules:delete', (id: string) => db.deleteSchedule(id))
+  h('schedules:run', (id: string) => runSchedule(id))
+  h('mood:add', (m) => {
+    const r = db.addMood({ ...m, source: 'checkin' })
+    broadcast('data:changed')
+    return r
+  })
+  h('mood:list', (sinceIso?: string) => db.listMoods(sinceIso))
+  h('mood:delete', (id: string) => {
+    db.deleteMood(id)
+    broadcast('data:changed')
+  })
+  h('settings:get', () => getSettings())
+  h('settings:set', (patch: Partial<Settings>) => {
+    const s = saveSettings(patch)
+    broadcast('settings:changed')
+    return s
+  })
+  h('claude:health', () => claudeHealth())
+  h('briefing:run', () => assistant.briefing())
+  h('backup:now', () => backupNow())
+  h('backup:export', async () => {
+    const r = await dialog.showSaveDialog({ defaultPath: `one-export-${new Date().toISOString().slice(0, 10)}.json` })
+    if (r.canceled || !r.filePath) return null
+    writeFileSync(r.filePath, JSON.stringify(db.exportAll()))
+    return r.filePath
+  })
+  h('backup:import', async () => {
+    const r = await dialog.showOpenDialog({ filters: [{ name: 'One export', extensions: ['json'] }] })
+    if (r.canceled || !r.filePaths[0]) return false
+    db.importAll(JSON.parse(readFileSync(r.filePaths[0], 'utf8')))
+    broadcast('data:changed')
+    return true
+  })
+  h('folders:pick', async () => {
+    const r = await dialog.showOpenDialog({ properties: ['openDirectory'] })
+    return r.canceled ? null : r.filePaths[0]
+  })
+  h('app:openMain', (route?: string) => showMain(route))
+  h('capture:hide', () => captureWin?.hide())
+  h('app:paths', () => paths)
+}
+
+// ---------------- lifecycle ----------------
+
+app.on('second-instance', () => showMain())
+
+app.whenReady().then(() => {
+  const rendererDir = join(__dirname, '../renderer')
+  protocol.handle('app', (req) => {
+    const { pathname } = new URL(req.url)
+    const file = join(rendererDir, decodeURIComponent(pathname))
+    if (!file.startsWith(rendererDir)) return new Response('Not found', { status: 404 })
+    return net.fetch(pathToFileURL(file).toString())
+  })
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
+    cb(['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write'].includes(permission))
+  })
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) =>
+    ['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write'].includes(permission)
+  )
+  registerIpc()
+  const s = getSettings()
+  db.setSetting('approvedFolders', s.approvedFolders)
+  applySettings(s)
+  createTray()
+  createMainWindow(!process.argv.includes('--hidden'))
+  createCaptureWindow()
+  setInterval(() => void tick(), 30000)
+  setTimeout(() => void tick(), 5000)
+})
+
+app.on('before-quit', () => {
+  quitting = true
+})
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll()
+  db.close()
+})
+app.on('window-all-closed', () => {
+  /* stay in the tray */
+})

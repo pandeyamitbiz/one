@@ -1,0 +1,240 @@
+import { useEffect, useState, type ReactElement } from 'react'
+import type { ClaudeHealth, Settings as S } from '@shared/types'
+import { guard, store, useApp } from '../lib/store'
+import { listVoices, setPreferredVoice, speak } from '../voice/tts'
+import { Ziko } from '../ziko/Ziko'
+import { EXPRESSIONS, HATS, type Expr, type Hat, type Motion } from '../ziko/model'
+
+const MOTIONS: Motion[] = ['sway', 'hop', 'spin', 'squish', 'nod', 'dance', 'sleep', 'shake']
+
+export function ZikoGallery(): ReactElement {
+  const [hat, setHat] = useState<Hat>('none')
+  const [motion, setMotion] = useState<Motion>('sway')
+  const [expr, setExpr] = useState<Expr>('happy')
+  return (
+    <div className="card">
+      <h3>Meet Ziko</h3>
+      <p className="small muted">
+        Ziko picks its own look automatically: listening, thinking, speaking, done, error, reminders, sleepy at night, and your mood.
+        Here you can see everything it can do.
+      </p>
+      <div className="row" style={{ alignItems: 'flex-start', gap: 20 }}>
+        <Ziko size={170} expr={expr} motion={motion} hat={hat} />
+        <div className="grow" style={{ display: 'grid', gap: 10 }}>
+          <div className="chips">
+            {MOTIONS.map((m) => (
+              <button key={m} className={`chip${motion === m ? ' on' : ''}`} onClick={() => setMotion(m)}>
+                {m}
+              </button>
+            ))}
+          </div>
+          <div className="chips">
+            {HATS.map((h) => (
+              <button key={h} className={`chip${hat === h ? ' on' : ''}`} onClick={() => setHat(h)}>
+                {h}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 6, marginTop: 10 }}>
+        {EXPRESSIONS.map((e) => (
+          <button key={e} className={`btn${expr === e ? ' primary' : ''}`} style={{ padding: 4 }} onClick={() => setExpr(e)}>
+            <Ziko size={56} expr={e} motion="sway" title={e} />
+            <div className="small">{e}</div>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function Settings(): ReactElement {
+  const s = useApp((x) => x.settings)
+  const [health, setHealth] = useState<ClaudeHealth | null>(null)
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
+  const [lastBackup, setLastBackup] = useState<string | null>(null)
+
+  useEffect(() => {
+    void window.one.claude.health().then(setHealth)
+    const load = (): void => setVoices(listVoices())
+    load()
+    window.speechSynthesis?.addEventListener('voiceschanged', load)
+    return () => window.speechSynthesis?.removeEventListener('voiceschanged', load)
+  }, [])
+
+  if (!s) return <div className="page">Loading…</div>
+  const set = async (patch: Partial<S>): Promise<void> => {
+    const n = await guard(window.one.settings.set(patch))
+    if (n) store.set({ settings: n })
+  }
+
+  return (
+    <div className="page">
+      <h1>Settings</h1>
+      <p className="sub">Everything stays on this laptop. AI runs through your own Claude Code login.</p>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Claude Code</h3>
+        {health ? (
+          health.ok ? (
+            <div>
+              ✅ Connected: {health.version} <span className="muted small">({health.path})</span>
+            </div>
+          ) : (
+            <div className="banner">{health.error}</div>
+          )
+        ) : (
+          'Checking…'
+        )}
+        <div className="grid2" style={{ marginTop: 10 }}>
+          <label className="field">
+            Path to claude (leave empty to find it automatically)
+            <input className="in" value={s.claudePath} onChange={(e) => void set({ claudePath: e.target.value })} />
+          </label>
+          <div className="row">
+            <label className="field grow">
+              Sorting model
+              <select className="in" value={s.sortModel} onChange={(e) => void set({ sortModel: e.target.value })}>
+                <option value="haiku">Haiku (fast)</option>
+                <option value="sonnet">Sonnet</option>
+              </select>
+            </label>
+            <label className="field grow">
+              Chat model
+              <select className="in" value={s.chatModel} onChange={(e) => void set({ chatModel: e.target.value })}>
+                <option value="sonnet">Sonnet</option>
+                <option value="opus">Opus (smartest)</option>
+                <option value="haiku">Haiku (fastest)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <button className="btn" style={{ marginTop: 8 }} onClick={() => void window.one.claude.health().then(setHealth)}>
+          Check again
+        </button>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Folders Ziko can work in</h3>
+        <p className="small muted">Ziko can read, search, create, edit, move and trash files here. Moves and deletes can be undone from Activity.</p>
+        {s.approvedFolders.map((f) => (
+          <div key={f} className="row" style={{ padding: '4px 0' }}>
+            <span className="grow">📁 {f}</span>
+            <button className="btn ghost danger" onClick={() => void set({ approvedFolders: s.approvedFolders.filter((x) => x !== f) })}>
+              Remove
+            </button>
+          </div>
+        ))}
+        <button
+          className="btn"
+          onClick={async () => {
+            const f = await window.one.folders.pick()
+            if (f && !s.approvedFolders.includes(f)) void set({ approvedFolders: [...s.approvedFolders, f] })
+          }}
+        >
+          + Add folder
+        </button>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Voice</h3>
+        <label className="row" style={{ marginBottom: 8 }}>
+          <input type="checkbox" checked={s.wakeWordEnabled} onChange={(e) => void set({ wakeWordEnabled: e.target.checked })} />
+          Listen for “Hey Ziko” (detected on this laptop; nothing is sent anywhere until you say it)
+        </label>
+        <div className="grid2">
+          <label className="field">
+            Language I speak
+            <select className="in" value={s.language} onChange={(e) => void set({ language: e.target.value as S['language'] })}>
+              <option value="auto">Auto (English, Hindi, Hinglish)</option>
+              <option value="en">English</option>
+              <option value="hi">Hindi</option>
+            </select>
+          </label>
+          <label className="field">
+            Ziko's English voice (Hindi replies use a Hindi voice automatically)
+            <select
+              className="in"
+              value={s.voiceName}
+              onChange={(e) => {
+                setPreferredVoice(e.target.value)
+                void set({ voiceName: e.target.value })
+              }}
+            >
+              <option value="">Automatic</option>
+              {voices.map((v) => (
+                <option key={v.name} value={v.name}>
+                  {v.name} ({v.lang})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="row" style={{ marginTop: 8 }}>
+          <button className="btn" onClick={() => void speak("Hi! I'm Ziko. Main aapki madad ke liye hoon.")}>
+            Test voice
+          </button>
+          <button className="btn" onClick={() => void speak('नमस्ते, मैं ज़ीको हूँ।')}>
+            Test Hindi voice
+          </button>
+        </div>
+        <p className="small muted">
+          Tip: for nicer voices, install “Natural” voices and the Hindi language pack in Windows Settings → Time &amp; language → Speech. The
+          first time you talk, One downloads a speech model (about 150 MB) once.
+        </p>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Backup and sync</h3>
+        <label className="field">
+          Daily backup folder (put it in OneDrive or Google Drive to keep a copy in the cloud)
+          <div className="row">
+            <input className="in" value={s.backupFolder} onChange={(e) => void set({ backupFolder: e.target.value })} />
+            <button
+              className="btn"
+              onClick={async () => {
+                const f = await window.one.folders.pick()
+                if (f) void set({ backupFolder: f })
+              }}
+            >
+              Choose
+            </button>
+          </div>
+        </label>
+        <div className="row" style={{ marginTop: 8 }}>
+          <button className="btn" onClick={async () => setLastBackup((await guard(window.one.backup.now(), 'Backed up')) ?? null)}>
+            Back up now
+          </button>
+          <button className="btn" onClick={() => void guard(window.one.backup.exportJson(), 'Exported')}>
+            Export everything (JSON)
+          </button>
+          <button className="btn" onClick={() => void guard(window.one.backup.importJson(), 'Imported')}>
+            Import
+          </button>
+          {lastBackup && <span className="small muted">Saved to {lastBackup}</span>}
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>General</h3>
+        <div className="grid2">
+          <label className="field">
+            Your name
+            <input className="in" value={s.userName} onChange={(e) => void set({ userName: e.target.value })} />
+          </label>
+          <label className="field">
+            Quick capture shortcut
+            <input className="in" value={s.hotkey} onChange={(e) => void set({ hotkey: e.target.value })} />
+          </label>
+        </div>
+        <label className="row" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={s.startWithWindows} onChange={(e) => void set({ startWithWindows: e.target.checked })} />
+          Start One with Windows (in the tray)
+        </label>
+      </div>
+
+      <ZikoGallery />
+    </div>
+  )
+}

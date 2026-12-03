@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>One</title>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' app:; script-src 'self' 'wasm-unsafe-eval' blob: app: https://cdn.jsdelivr.net; worker-src 'self' blob: app:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: app:; media-src 'self' blob: mediastream:; connect-src 'self' app: ws: http://localhost:* https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net blob: data:"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

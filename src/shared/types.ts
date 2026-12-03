@@ -1,0 +1,160 @@
+export type ItemType = 'task' | 'decision' | 'conversation' | 'note'
+export type ItemStatus = 'open' | 'done' | 'archived'
+/** 0 = waiting for AI, 1 = AI sorted, waiting for you to confirm, 2 = confirmed */
+export type SortState = 0 | 1 | 2
+
+export interface DecisionOption {
+  name: string
+  pros: string[]
+  cons: string[]
+}
+
+export interface DecisionData {
+  question?: string
+  options?: DecisionOption[]
+  chosen?: string | null
+  rationale?: string
+  reviewOn?: string | null
+  outcome?: string
+}
+
+export interface ConversationData {
+  occurredAt?: string
+  summary?: string
+  actionItems?: string[]
+}
+
+export interface Item {
+  id: string
+  type: ItemType
+  title: string
+  body: string
+  rawDump: string
+  status: ItemStatus
+  sortState: SortState
+  dueAt: string | null
+  remindAt: string | null
+  priority: number
+  recurrence: Recurrence | null
+  tags: string[]
+  people: string[]
+  data: DecisionData & ConversationData & Record<string, unknown>
+  createdAt: string
+  updatedAt: string
+  deletedAt: string | null
+}
+
+export type Recurrence = 'daily' | 'weekdays' | 'weekly' | 'monthly'
+
+export type NewItem = Partial<Omit<Item, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>> & {
+  title?: string
+}
+
+export interface ItemQuery {
+  type?: ItemType
+  status?: ItemStatus
+  sortState?: SortState
+  search?: string
+  dueBefore?: string
+  includeDeleted?: boolean
+  onlyDeleted?: boolean
+  limit?: number
+}
+
+export interface Attachment {
+  id: string
+  itemId: string | null
+  name: string
+  path: string
+  mime: string
+  size: number
+  createdAt: string
+}
+
+export interface ChatSession {
+  id: string
+  title: string
+  claudeSessionId: string | null
+  createdAt: string
+}
+
+export interface ChatMessage {
+  id: string
+  sessionId: string
+  role: 'user' | 'assistant'
+  content: string
+  createdAt: string
+}
+
+export interface Schedule {
+  id: string
+  name: string
+  /** "HH:MM" local time */
+  time: string
+  /** days of week 0-6 (Sun-Sat); empty = every day */
+  days: number[]
+  prompt: string
+  enabled: boolean
+  lastRunAt: string | null
+  lastResult: string | null
+  createdAt: string
+}
+
+export interface MoodLog {
+  id: string
+  at: string
+  /** -2 (very low) .. 2 (great) */
+  mood: number | null
+  /** 1..5 */
+  energy: number | null
+  /** 1..5 */
+  stress: number | null
+  sleepHours: number | null
+  note: string
+  source: 'checkin' | 'detected'
+}
+
+export interface ActivityEntry {
+  id: string
+  at: string
+  action: string
+  entity: string
+  entityId: string
+  summary: string
+  undo: unknown
+}
+
+export interface Settings {
+  claudePath: string
+  approvedFolders: string[]
+  hotkey: string
+  wakeWordEnabled: boolean
+  wakeWord: string
+  voiceName: string
+  language: 'auto' | 'en' | 'hi'
+  backupFolder: string
+  startWithWindows: boolean
+  sortModel: string
+  chatModel: string
+  userName: string
+}
+
+export type ZikoState =
+  | 'idle'
+  | 'listening'
+  | 'thinking'
+  | 'working'
+  | 'speaking'
+  | 'done'
+  | 'error'
+  | 'reminder'
+  | 'sleepy'
+  | 'happy'
+  | 'love'
+
+export interface ClaudeHealth {
+  ok: boolean
+  version?: string
+  path?: string
+  error?: string
+}

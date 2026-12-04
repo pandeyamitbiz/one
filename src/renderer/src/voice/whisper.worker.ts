@@ -27,14 +27,16 @@ function load(): Promise<AutomaticSpeechRecognitionPipeline> {
   return asr
 }
 
-self.onmessage = async (ev: MessageEvent<{ id: number; audio?: Float32Array; language?: string; warmup?: boolean }>) => {
-  const { id, audio, language, warmup } = ev.data
+self.onmessage = async (ev: MessageEvent<{ id: number; audio?: Float32Array; language?: string; warmup?: boolean; short?: boolean }>) => {
+  const { id, audio, language, warmup, short } = ev.data
   try {
     const p = await load()
     if (warmup || !audio) return self.postMessage({ type: 'result', id, text: '' })
     const out = (await p(audio, {
       language: language && language !== 'auto' ? language : undefined,
       task: 'transcribe',
+      // a wake phrase is a few words: stop decoding early
+      max_new_tokens: short ? 24 : 224,
       chunk_length_s: 30
     })) as { text: string }
     self.postMessage({ type: 'result', id, text: (out.text ?? '').trim() })

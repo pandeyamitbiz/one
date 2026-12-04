@@ -81,6 +81,7 @@ const DEFAULTS: Settings = {
   startWithWindows: true,
   sortModel: 'haiku',
   chatModel: 'sonnet',
+  voiceModel: 'haiku',
   userName: userInfo().username,
   computerEnabled: true,
   desktopInputEnabled: false
@@ -496,11 +497,11 @@ function registerIpc(): void {
   h('chat:new', (title?: string) => db.createChatSession(title || 'New chat'))
   h('chat:messages', (id: string) => db.listChatMessages(id))
   h('chat:delete', (id: string) => db.deleteChatSession(id))
-  h('chat:send', async (sessionId: string, text: string) => {
+  h('chat:send', async (sessionId: string, text: string, fast?: boolean) => {
     const ac = new AbortController()
     chatAborts.set(sessionId, ac)
     try {
-      return await assistant.chat(sessionId, text, (d) => broadcast('chat:delta', sessionId, d), ac.signal)
+      return await assistant.chat(sessionId, text, (d) => broadcast('chat:delta', sessionId, d), ac.signal, !!fast)
     } finally {
       chatAborts.delete(sessionId)
       broadcast('settings:changed') // Ziko may have changed its voice

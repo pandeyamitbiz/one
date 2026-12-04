@@ -140,6 +140,8 @@ export interface Settings {
   startWithWindows: boolean
   sortModel: string
   chatModel: string
+  /** Model for spoken conversations (fast by default) */
+  voiceModel: string
   userName: string
   /** Let Ziko drive a Chrome window (open pages, read, click, type) on your behalf */
   computerEnabled: boolean

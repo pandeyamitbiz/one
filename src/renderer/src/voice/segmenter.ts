@@ -16,7 +16,7 @@ export interface SegmenterOptions {
 
 export const DEFAULT_SEGMENTER: SegmenterOptions = {
   sampleRate: 16000,
-  silenceMs: 900,
+  silenceMs: 600,
   maxMs: 20000,
   minMs: 350,
   prerollMs: 300,

@@ -89,3 +89,13 @@ describe('MCP tools', () => {
     expect((callTool(ctx, 'list_schedules', {}) as any[]).length).toBe(0)
   })
 })
+
+import { needsComputer } from '../../src/main/intent'
+describe('needsComputer', () => {
+  it('only starts browser tools when asked', () => {
+    expect(needsComputer('what do I have today?')).toBe(false)
+    expect(needsComputer('check my calendar for tomorrow')).toBe(true)
+    expect(needsComputer('open youtube.com')).toBe(true)
+    expect(needsComputer('yes do it', 'Shall I click Save? Please tap Yes on the confirmation card')).toBe(true)
+  })
+})

@@ -29,7 +29,7 @@ export interface OneApi {
     create(title?: string): Promise<ChatSession>
     messages(id: string): Promise<ChatMessage[]>
     remove(id: string): Promise<void>
-    send(sessionId: string, text: string): Promise<string>
+    send(sessionId: string, text: string, fast?: boolean): Promise<string>
     stop(sessionId: string): Promise<void>
     onDelta(cb: (sessionId: string, delta: string) => void): Off
   }

@@ -5,6 +5,7 @@ import { runClaude, extractJson } from './ai/claude'
 import { parseSortReply, sortPrompt, sortToPatch } from './ai/sort'
 import type { Item, Settings } from '../shared/types'
 import { toUtcIso } from './mcp/tools'
+import { needsComputer } from './intent'
 
 const safeIso = (v: unknown): string | null => {
   try {
@@ -134,27 +135,31 @@ export class Assistant {
     }
   }
 
-  async chat(sessionId: string, text: string, onText: (delta: string) => void, signal?: AbortSignal): Promise<string> {
+  async chat(sessionId: string, text: string, onText: (delta: string) => void, signal?: AbortSignal, fast = false): Promise<string> {
     const session = this.db.getChatSession(sessionId)
     if (!session) throw new Error('Chat not found')
     this.db.addChatMessage(sessionId, 'user', text)
     const s = this.settings()
     const first = !session.claudeSessionId
+    const lastReply = this.db.listChatMessages(sessionId).filter((m) => m.role === 'assistant').pop()?.content ?? ''
+    // Only start the browser/screen tools when the request needs them, and answer voice turns with the fast model.
+    const useComputer = s.computerEnabled && needsComputer(text, lastReply)
+    const brief = fast ? '\n(Spoken conversation: answer in one to three short sentences.)' : ''
     const prompt = first
-      ? `${PERSONA(s.userName)}${s.computerEnabled ? `\n${COMPUTER_RULES}` : ''}\n\nAllowed folders: ${s.approvedFolders.join('; ') || '(none yet)'}\nUploaded/scanned files live in: ${this.paths.attachmentsDir}\n\n${this.context()}\nUser: ${text}`
-      : `${this.context()}\n${text}`
+      ? `${PERSONA(s.userName)}${useComputer ? `\n${COMPUTER_RULES}` : ''}\n\nAllowed folders: ${s.approvedFolders.join('; ') || '(none yet)'}\nUploaded/scanned files live in: ${this.paths.attachmentsDir}\n\n${this.context()}\nUser: ${text}`
+      : `${this.context()}\n${text}${brief}`
     this.events.onZiko('thinking')
     this.events.onChatStart?.()
     let started = false
     try {
       const res = await runClaude({
         prompt,
-        model: s.chatModel,
+        model: fast ? s.voiceModel : s.chatModel,
         tools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'WebSearch', 'WebFetch'],
-        allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'WebSearch', 'WebFetch', 'mcp__one', ...(s.computerEnabled ? ['mcp__ziko_computer'] : [])],
+        allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'WebSearch', 'WebFetch', 'mcp__one', ...(useComputer ? ['mcp__ziko_computer'] : [])],
         addDirs: [...s.approvedFolders, this.paths.attachmentsDir],
-        mcpConfigPath: this.mcpConfig(s.computerEnabled),
-        timeoutMs: s.computerEnabled ? 1800000 : undefined,
+        mcpConfigPath: this.mcpConfig(useComputer),
+        timeoutMs: useComputer ? 1800000 : undefined,
         resume: session.claudeSessionId,
         persist: true,
         cwd: this.paths.dataDir,

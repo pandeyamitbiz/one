@@ -108,6 +108,13 @@ export function Settings(): ReactElement {
                 <option value="haiku">Haiku (fastest)</option>
               </select>
             </label>
+            <label className="field grow">
+              Voice model
+              <select className="in" value={s.voiceModel} onChange={(e) => void set({ voiceModel: e.target.value })}>
+                <option value="haiku">Haiku (fastest)</option>
+                <option value="sonnet">Sonnet</option>
+              </select>
+            </label>
           </div>
         </div>
         <button className="btn" style={{ marginTop: 8 }} onClick={() => void window.one.claude.health().then(setHealth)}>

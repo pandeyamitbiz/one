@@ -30,11 +30,11 @@ export function onModelStatus(fn: (msg: string) => void): () => void {
   return () => (readyListeners = readyListeners.filter((f) => f !== fn))
 }
 
-export function transcribe(audio: Float32Array, language = 'auto'): Promise<string> {
+export function transcribe(audio: Float32Array, language = 'auto', short = false): Promise<string> {
   const id = ++seq
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject })
-    getWorker().postMessage({ id, audio, language }, [audio.buffer])
+    getWorker().postMessage({ id, audio, language, short }, [audio.buffer])
   })
 }
 

@@ -145,8 +145,8 @@ class VoiceController {
     const gen = this.generation
     try {
       if (mode === 'waiting') {
-        if (audio.length > 16000 * 6) return // long talk, not a wake phrase
-        const text = await transcribe(audio, this.language)
+        if (audio.length > 16000 * 4) return // long talk, not a wake phrase
+        const text = await transcribe(audio, this.language, true)
         if (gen !== this.generation) return
         const rest = matchWakeWord(text, this.wakeName)
         if (rest === null) return
@@ -197,7 +197,7 @@ class VoiceController {
       for (const s of sentences) this.enqueue(s, gen)
     })
     try {
-      const answer = await window.one.chat.send(sid, text)
+      const answer = await window.one.chat.send(sid, text, true)
       if (gen !== this.generation) return
       if (buffer.trim()) this.enqueue(buffer.trim(), gen)
       if (!this.speakingLoop && !this.speakQueue.length && answer) this.enqueue(answer, gen)

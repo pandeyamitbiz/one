@@ -6,6 +6,7 @@ import { useData } from '../lib/hooks'
 import { dictate } from '../voice/dictate'
 import { voice } from '../voice/controller'
 import { Ziko } from '../ziko/Ziko'
+import { Icon } from './Icon'
 
 // ---------------- capture bar ----------------
 
@@ -139,7 +140,7 @@ export function ItemRow({ item, onOpen }: { item: Item; onOpen: (i: Item) => voi
 }
 
 export function ItemList({ items, empty, onOpen }: { items: Item[]; empty: string; onOpen: (i: Item) => void }): ReactElement {
-  if (!items.length) return <div className="empty">{empty}</div>
+  if (!items.length) return <div className="empty"><Icon name="note" size={28} />{empty}</div>
   return (
     <div className="list">
       {items.map((i) => (

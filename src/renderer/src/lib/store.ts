@@ -72,13 +72,23 @@ export function toast(text: string, kind: 'error' | 'info' = 'info'): void {
   setTimeout(() => store.set({ toasts: store.get().toasts.filter((t) => t.id !== id) }), kind === 'error' ? 7000 : 3500)
 }
 
+/** Turn technical errors into something a person can act on. */
+export function friendlyError(raw: string): string {
+  const m = raw.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  if (/ENOENT|not found|spawn .*claude|claude.*(missing|not installed)/i.test(m) && /claude/i.test(m)) return 'Ziko could not find Claude Code. Check the path in Settings, then try again.'
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|network|fetch failed|offline/i.test(m)) return 'No internet connection right now. Your data is safe, and Ziko will retry.'
+  if (/timed? ?out/i.test(m)) return 'That took too long, so Ziko stopped. Try again, or ask for something smaller.'
+  if (/NotAllowedError|Permission denied|NotFoundError.*(device|camera|mic)/i.test(m)) return 'Windows blocked access to the mic or camera. Allow it in Windows Settings, Privacy, then try again.'
+  return m
+}
+
 export async function guard<T>(p: Promise<T>, okText?: string): Promise<T | undefined> {
   try {
     const r = await p
     if (okText) toast(okText)
     return r
   } catch (e) {
-    toast(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'error')
+    toast(friendlyError(String((e as Error).message ?? e)), 'error')
     return undefined
   }
 }

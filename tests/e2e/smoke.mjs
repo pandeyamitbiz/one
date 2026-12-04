@@ -112,6 +112,20 @@ await win.waitForSelector('input[placeholder^="Type to search"]')
 await win.fill('input[placeholder^="Type to search"]', 'rahu')
 await win.waitForSelector('.it:has-text("call Rahul")', { timeout: 30000 })
 
+// 8a. features: switch one off live, theme, quick toggle
+await win.click('button.nav:has-text("Features")')
+await win.waitForSelector('[role=switch][aria-label="Reminders"][aria-checked=true]')
+await win.click('[role=switch][aria-label="Reminders"]')
+await win.waitForSelector('[role=switch][aria-label="Reminders"][aria-checked=false]')
+await win.click('.quick-btn[aria-label^="Webcam scanning"]')
+await win.waitForSelector('.quick-btn[aria-label="Webcam scanning: off"]')
+await snap('11-features')
+await win.click('.theme-chip:has-text("Light")')
+await win.waitForSelector('html[data-theme=light]')
+await snap('12-features-light')
+await win.click('.theme-chip:has-text("Dark")')
+await win.click('[role=switch][aria-label="Reminders"]')
+
 // 8b. plan: snooze a task, review page, command palette, focus timer
 await win.click('button.nav:has-text("Plan")')
 await win.waitForSelector('.plan-row')

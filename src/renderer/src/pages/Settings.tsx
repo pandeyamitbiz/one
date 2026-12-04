@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import type { ClaudeHealth, Settings as S } from '@shared/types'
 import { guard, store, useApp } from '../lib/store'
+import { navigate } from '../lib/router'
 import { listVoices, setPreferredVoice, speak } from '../voice/tts'
 import { Ziko } from '../ziko/Ziko'
 import { EXPRESSIONS, HATS, type Expr, type Hat, type Motion } from '../ziko/model'
@@ -73,6 +74,16 @@ export function Settings(): ReactElement {
     <div className="page">
       <h1>Settings</h1>
       <p className="sub">Everything stays on this laptop. AI runs through your own Claude Code login.</p>
+
+      <div className="card row" style={{ marginBottom: 14 }}>
+        <div className="grow">
+          <strong>Feature switches</strong>
+          <div className="small muted">Voice, computer control, camera, reminders, backups and more now live on one page.</div>
+        </div>
+        <button className="btn" onClick={() => navigate('/features')}>
+          Open Features
+        </button>
+      </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>Claude Code</h3>
@@ -206,10 +217,10 @@ export function Settings(): ReactElement {
           </label>
         </div>
         <div className="row" style={{ marginTop: 8 }}>
-          <button className="btn" onClick={() => void speak("Hi! I'm Ziko. Main aapki madad ke liye hoon.")}>
+          <button className="btn" onClick={() => void speak("Hi! I'm Ziko. Main aapki madad ke liye hoon.", undefined, true)}>
             Test voice
           </button>
-          <button className="btn" onClick={() => void speak('नमस्ते, मैं ज़ीको हूँ।')}>
+          <button className="btn" onClick={() => void speak('नमस्ते, मैं ज़ीको हूँ।', undefined, true)}>
             Test Hindi voice
           </button>
         </div>

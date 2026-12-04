@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { Item } from '@shared/types'
-import { guard } from '../lib/store'
+import { guard, useApp } from '../lib/store'
+import { navigate } from '../lib/router'
 import { ItemEditor } from '../components/ui'
 
 export function Scan(): ReactElement {
@@ -12,7 +13,15 @@ export function Scan(): ReactElement {
   const [cams, setCams] = useState<MediaDeviceInfo[]>([])
   const [cam, setCam] = useState('')
 
+  const camOn = useApp((s) => s.settings?.cameraEnabled !== false)
   useEffect(() => () => stream?.getTracks().forEach((t) => t.stop()), [stream])
+  // Turning the webcam feature off stops it straight away.
+  useEffect(() => {
+    if (!camOn && stream) {
+      stream.getTracks().forEach((t) => t.stop())
+      setStream(null)
+    }
+  }, [camOn, stream])
 
   const start = async (deviceId?: string): Promise<void> => {
     stream?.getTracks().forEach((t) => t.stop())
@@ -86,10 +95,19 @@ export function Scan(): ReactElement {
                 </button>
               </div>
             </>
-          ) : (
+          ) : camOn ? (
             <button className="btn primary" onClick={() => void start()}>
               Start camera
             </button>
+          ) : (
+            <div className="empty">
+              The webcam is switched off.
+              <div style={{ marginTop: 8 }}>
+                <button className="btn" onClick={() => navigate('/features')}>
+                  Turn it on in Features
+                </button>
+              </div>
+            </div>
           )}
         </div>
         <div

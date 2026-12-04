@@ -105,7 +105,7 @@ export class Assistant {
           this.db.createItem({ type: 'task', title: a, people: parsed.people, tags: parsed.tags, sortState: 2 }, false)
         }
       }
-      if (parsed.mood && (parsed.mood.mood !== null || parsed.mood.energy !== null || parsed.mood.stress !== null)) {
+      if (this.settings().moodTrackingEnabled && parsed.mood && (parsed.mood.mood !== null || parsed.mood.energy !== null || parsed.mood.stress !== null)) {
         this.db.addMood({ ...parsed.mood, sleepHours: null, note: updated.title, source: 'detected' })
       }
       this.events.onZiko('done')

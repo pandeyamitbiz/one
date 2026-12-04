@@ -22,24 +22,28 @@ import { Activity, Files } from './pages/Activity'
 import { Settings } from './pages/Settings'
 import { Capture } from './pages/Capture'
 import { Overlay } from './pages/Overlay'
-import { speak } from './voice/tts'
+import { speak, stopSpeaking } from './voice/tts'
+import { Features } from './pages/Features'
+import { Icon } from './components/Icon'
+import { QuickToggles } from './components/QuickToggles'
+import { applyTheme } from './lib/features'
 
-const NAV: { path: string; label: string; ico: string }[] = [
-  { path: '/', label: 'Today', ico: '☀' },
-  { path: '/plan', label: 'Plan', ico: '🗓' },
-  { path: '/inbox', label: 'Inbox', ico: '📥' },
-  { path: '/ask', label: 'Ask Ziko', ico: '💬' },
-  { path: '/tasks', label: 'Tasks', ico: '✓' },
-  { path: '/decisions', label: 'Decisions', ico: '⚖' },
-  { path: '/conversations', label: 'Conversations', ico: '🗣' },
-  { path: '/notes', label: 'Notes', ico: '✎' },
-  { path: '/mind', label: 'Mind', ico: '💙' },
-  { path: '/review', label: 'Review', ico: '📊' },
-  { path: '/schedules', label: 'Schedules', ico: '⏰' },
-  { path: '/scan', label: 'Scan', ico: '📷' },
-  { path: '/files', label: 'Files', ico: '📎' },
-  { path: '/search', label: 'Search', ico: '🔎' },
-  { path: '/activity', label: 'Activity', ico: '↺' }
+const NAV: { path: string; label: string; ico: string; key?: string }[] = [
+  { path: '/', label: 'Today', ico: 'sun', key: '1' },
+  { path: '/plan', label: 'Plan', ico: 'calendar', key: '2' },
+  { path: '/inbox', label: 'Inbox', ico: 'inbox', key: '3' },
+  { path: '/ask', label: 'Ask Ziko', ico: 'chat', key: '4' },
+  { path: '/tasks', label: 'Tasks', ico: 'check', key: '5' },
+  { path: '/decisions', label: 'Decisions', ico: 'scale' },
+  { path: '/conversations', label: 'Conversations', ico: 'people' },
+  { path: '/notes', label: 'Notes', ico: 'note' },
+  { path: '/mind', label: 'Mind', ico: 'heart' },
+  { path: '/review', label: 'Review', ico: 'chart' },
+  { path: '/schedules', label: 'Schedules', ico: 'clock' },
+  { path: '/scan', label: 'Scan', ico: 'camera' },
+  { path: '/files', label: 'Files', ico: 'paperclip' },
+  { path: '/search', label: 'Search', ico: 'search' },
+  { path: '/activity', label: 'Activity', ico: 'undo' }
 ]
 
 async function loadSettings(): Promise<void> {
@@ -47,6 +51,8 @@ async function loadSettings(): Promise<void> {
   if (store.get().settings?.voiceGender !== s.voiceGender) clearVoiceCache()
   store.set({ settings: s })
   setPreferredVoice(s.voiceName)
+  applyTheme(s.theme)
+  if (!s.voiceRepliesEnabled) stopSpeaking()
   if (!location.hash.startsWith('#/capture') && !location.hash.startsWith('#/overlay')) voice.configure({ wakeEnabled: s.wakeWordEnabled, wakeWord: s.wakeWord, language: s.language })
 }
 
@@ -115,6 +121,8 @@ function Page({ path, query }: { path: string; query: URLSearchParams }): ReactE
       return <Search />
     case '/activity':
       return <Activity />
+    case '/features':
+      return <Features />
     case '/settings':
       return <Settings />
     default:
@@ -136,6 +144,18 @@ export function App(): ReactElement {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPalette((p) => !p)
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+        e.preventDefault()
+        navigate('/features')
+      } else if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+        e.preventDefault()
+        navigate('/settings')
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const n = NAV.find((x) => x.key === e.key)
+        if (n) {
+          e.preventDefault()
+          navigate(n.path)
+        }
       }
     }
     window.addEventListener('keydown', on)
@@ -155,22 +175,28 @@ export function App(): ReactElement {
           </div>
         </div>
         {NAV.map((n) => (
-          <button key={n.path} className={`nav${path === n.path ? ' on' : ''}`} onClick={() => navigate(n.path)}>
-            <span className="ico">{n.ico}</span>
+          <button key={n.path} className={`nav${path === n.path ? ' on' : ''}`} aria-current={path === n.path ? 'page' : undefined} title={n.key ? `${n.label} (Alt+${n.key})` : n.label} onClick={() => navigate(n.path)}>
+            <Icon name={n.ico} />
             {n.label}
             {n.path === '/inbox' && inbox.length > 0 && <span className="count">{inbox.length}</span>}
           </button>
         ))}
         <button className="nav" onClick={() => setPalette(true)} title="Search or jump anywhere">
-          <span className="ico">⌘</span>Quick find<span className="count" style={{ background: 'var(--panel2)', color: 'var(--muted)' }}>Ctrl+K</span>
+          <Icon name="command" />Quick find<span className="count" style={{ background: 'var(--panel2)', color: 'var(--muted)' }}>Ctrl+K</span>
         </button>
         <div className="spacer" />
-        <button className={`nav${path === '/settings' ? ' on' : ''}`} onClick={() => navigate('/settings')}>
-          <span className="ico">⚙</span>Settings
+        <QuickToggles />
+        <button className={`nav${path === '/features' ? ' on' : ''}`} aria-current={path === '/features' ? 'page' : undefined} title="Features (Ctrl+/)" onClick={() => navigate('/features')}>
+          <Icon name="sliders" />Features
+        </button>
+        <button className={`nav${path === '/settings' ? ' on' : ''}`} aria-current={path === '/settings' ? 'page' : undefined} title="Settings (Ctrl+,)" onClick={() => navigate('/settings')}>
+          <Icon name="settings" />Settings
         </button>
       </nav>
       <main className="main">
-        <Page path={path} query={query} />
+        <div className="page-fade" key={path}>
+          <Page path={path} query={query} />
+        </div>
       </main>
       {path !== '/ask' && <ZikoDock />}
       <FocusBar />

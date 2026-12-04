@@ -26,6 +26,7 @@ import { Assistant } from './assistant'
 import { claudeHealth, setClaudePath } from './ai/claude'
 import { isBackupDue, isScheduleDue } from './scheduler'
 import type { ItemQuery, NewItem, Settings } from '../shared/types'
+import { FEATURES, FEATURE_GROUPS, type FeatureKey } from '../shared/features'
 import { moveAcross } from './mcp/tools'
 import { ComputerBridge } from './computer/bridge'
 import { runDesktop } from './computer/desktop'
@@ -83,7 +84,15 @@ const DEFAULTS: Settings = {
   chatModel: 'sonnet',
   userName: userInfo().username,
   computerEnabled: true,
-  desktopInputEnabled: false
+  desktopInputEnabled: false,
+  voiceRepliesEnabled: true,
+  cameraEnabled: true,
+  remindersEnabled: true,
+  notificationsEnabled: true,
+  schedulesEnabled: true,
+  backupEnabled: true,
+  moodTrackingEnabled: true,
+  theme: 'dark'
 }
 
 function getSettings(): Settings {
@@ -95,6 +104,7 @@ function saveSettings(patch: Partial<Settings>): Settings {
   db.setSetting('settings', next)
   db.setSetting('approvedFolders', next.approvedFolders) // read by the MCP tools
   applySettings(next)
+  tray?.setContextMenu(trayMenu())
   return next
 }
 
@@ -266,23 +276,34 @@ function toggleCapture(): void {
   captureWin!.webContents.send('capture:focus')
 }
 
-function createTray(): void {
-  tray = new Tray(nativeImage.createFromPath(iconPath('tray.png')))
-  tray.setToolTip('One — say "Hey Ziko" or press Ctrl+Shift+Space')
-  const menu = Menu.buildFromTemplate([
+function trayMenu(): Electron.Menu {
+  const s = getSettings()
+  const toggle = (label: string, key: FeatureKey): Electron.MenuItemConstructorOptions => ({
+    label,
+    type: 'checkbox',
+    checked: s[key],
+    click: (mi) => {
+      saveSettings({ [key]: mi.checked })
+      broadcast('settings:changed')
+    }
+  })
+  return Menu.buildFromTemplate([
     { label: 'Open One', click: () => showMain() },
     { label: 'Quick capture', accelerator: 'CommandOrControl+Shift+Space', click: () => toggleCapture() },
     { label: 'Talk to Ziko', click: () => showMain('/ask?voice=1') },
     { label: '⏹ Stop Ziko (Ctrl+Alt+Esc)', click: () => stopComputer() },
     { type: 'separator' },
     {
-      label: 'Listen for "Hey Ziko"',
-      type: 'checkbox',
-      checked: getSettings().wakeWordEnabled,
-      click: (mi) => {
-        saveSettings({ wakeWordEnabled: mi.checked })
-        broadcast('settings:changed')
-      }
+      label: 'Features',
+      submenu: [
+        ...FEATURE_GROUPS.flatMap((g, i) => [
+          ...(i ? [{ type: 'separator' } as const] : []),
+          { label: g, enabled: false } as Electron.MenuItemConstructorOptions,
+          ...FEATURES.filter((f) => f.group === g).map((f) => toggle(f.label, f.key))
+        ]),
+        { type: 'separator' },
+        { label: 'All feature settings…', click: () => showMain('/features') }
+      ]
     },
     { type: 'separator' },
     {
@@ -293,7 +314,12 @@ function createTray(): void {
       }
     }
   ])
-  tray.setContextMenu(menu)
+}
+
+function createTray(): void {
+  tray = new Tray(nativeImage.createFromPath(iconPath('tray.png')))
+  tray.setToolTip('One — say "Hey Ziko" or press Ctrl+Shift+Space')
+  tray.setContextMenu(trayMenu())
   tray.on('click', () => showMain())
 }
 
@@ -317,7 +343,7 @@ function applySettings(s: Settings): void {
 
 function notify(title: string, body: string, route?: string): void {
   broadcast('notify', { title, body })
-  if (!Notification.isSupported()) return
+  if (!getSettings().notificationsEnabled || !Notification.isSupported()) return
   const n = new Notification({ title, body, icon: iconPath('icon.png') })
   n.on('click', () => showMain(route))
   n.show()
@@ -370,13 +396,14 @@ function backupNow(): string | null {
 let lastSortRetry = 0
 async function tick(): Promise<void> {
   const now = new Date()
-  for (const it of db.dueReminders(now.toISOString())) {
+  const cfg = getSettings()
+  for (const it of cfg.remindersEnabled ? db.dueReminders(now.toISOString()) : []) {
     db.markReminded(it.id)
     notify(`⏰ ${it.title}`, it.dueAt ? `Due ${new Date(it.dueAt).toLocaleString()}` : 'Reminder from Ziko', '/tasks')
     broadcast('ziko:state', 'reminder')
   }
-  for (const s of db.listSchedules()) if (isScheduleDue(s, now)) void runSchedule(s.id)
-  if (isBackupDue(db.getSetting<string | null>('lastBackupAt', null), now)) {
+  if (cfg.schedulesEnabled) for (const s of db.listSchedules()) if (isScheduleDue(s, now)) void runSchedule(s.id)
+  if (cfg.backupEnabled && isBackupDue(db.getSetting<string | null>('lastBackupAt', null), now)) {
     try {
       backupNow()
       db.purgeTrash(30)

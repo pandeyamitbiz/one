@@ -90,3 +90,7 @@ tests           unit tests and the end-to-end smoke test
 ```
 
 Data lives in `%APPDATA%\One\data` (`one.db`, `files\`, `trash\`).
+
+## Features page and quick switches
+
+Open **Features** in the sidebar (Ctrl+/) to switch voice, Ziko's spoken replies, browser control, screen control, webcam scanning, mood tracking, reminders, notifications, schedules/briefing and daily backup on or off. Changes apply instantly and are remembered. The same switches are in the tray menu under **Features**, as icon buttons at the bottom of the sidebar, and in Ctrl+K ("turn off voice"). There is also a light/dark/match-Windows theme, and Alt+1 to Alt+5 jump between main pages.

@@ -952,6 +952,12 @@ function toUtcIso(v) {
   return d.toISOString();
 }
 
+// src/main/intent.ts
+var COMPUTER = /\b(browser|chrome|website|web ?page|webpage|url|http|www\.|calendar|meeting|schedule a|invite|gmail|email|e-mail|inbox|google|youtube|screen|click|type into|fill|form|book|order|login|sign in|open (the )?(site|page|link)|tab)\b|\.com\b|\.in\b/i;
+function needsComputer(text, lastReply = "") {
+  return COMPUTER.test(text) || /\b(browser_|screen_|confirmation card|Chrome window)\b/i.test(lastReply) && text.length < 80;
+}
+
 // src/main/assistant.ts
 var safeIso = (v) => {
   try {
@@ -1027,7 +1033,7 @@ var Assistant = class {
           this.db.createItem({ type: "task", title: a, people: parsed.people, tags: parsed.tags, sortState: 2 }, false);
         }
       }
-      if (parsed.mood && (parsed.mood.mood !== null || parsed.mood.energy !== null || parsed.mood.stress !== null)) {
+      if (this.settings().moodTrackingEnabled && parsed.mood && (parsed.mood.mood !== null || parsed.mood.energy !== null || parsed.mood.stress !== null)) {
         this.db.addMood({ ...parsed.mood, sleepHours: null, note: updated.title, source: "detected" });
       }
       this.events.onZiko("done");
@@ -1053,13 +1059,16 @@ var Assistant = class {
       }
     }
   }
-  async chat(sessionId, text, onText, signal) {
+  async chat(sessionId, text, onText, signal, fast = false) {
     const session = this.db.getChatSession(sessionId);
     if (!session) throw new Error("Chat not found");
     this.db.addChatMessage(sessionId, "user", text);
     const s = this.settings();
     const first = !session.claudeSessionId;
-    const prompt = first ? `${PERSONA(s.userName, this.paths.deviceName)}${s.computerEnabled ? `
+    const lastReply = this.db.listChatMessages(sessionId).filter((m) => m.role === "assistant").pop()?.content ?? "";
+    const useComputer = s.computerEnabled && needsComputer(text, lastReply);
+    const brief = fast ? "\n(Spoken conversation: answer in one to three short sentences.)" : "";
+    const prompt = first ? `${PERSONA(s.userName, this.paths.deviceName)}${useComputer ? `
 ${COMPUTER_RULES}` : ""}
 
 Allowed folders: ${s.approvedFolders.join("; ") || "(none yet)"}
@@ -1067,19 +1076,19 @@ Uploaded/scanned files live in: ${this.paths.attachmentsDir}
 
 ${this.context()}
 User: ${text}` : `${this.context()}
-${text}`;
+${text}${brief}`;
     this.events.onZiko("thinking");
     this.events.onChatStart?.();
     let started = false;
     try {
       const res = await runClaude({
         prompt,
-        model: s.chatModel,
+        model: fast ? s.voiceModel : s.chatModel,
         tools: ["Read", "Glob", "Grep", "Edit", "Write", "WebSearch", "WebFetch"],
-        allowedTools: ["Read", "Glob", "Grep", "Edit", "Write", "WebSearch", "WebFetch", "mcp__one", ...s.computerEnabled ? ["mcp__ziko_computer"] : []],
+        allowedTools: ["Read", "Glob", "Grep", "Edit", "Write", "WebSearch", "WebFetch", "mcp__one", ...useComputer ? ["mcp__ziko_computer"] : []],
         addDirs: [...s.approvedFolders, this.paths.attachmentsDir],
-        mcpConfigPath: this.mcpConfig(s.computerEnabled),
-        timeoutMs: s.computerEnabled ? 18e5 : void 0,
+        mcpConfigPath: this.mcpConfig(useComputer),
+        timeoutMs: useComputer ? 18e5 : void 0,
         resume: session.claudeSessionId,
         persist: true,
         cwd: this.paths.dataDir,
@@ -1318,8 +1327,24 @@ var DEFAULTS = {
   sortModel: "haiku",
   chatModel: "sonnet",
   userName: "",
+  voiceModel: "haiku",
   computerEnabled: false,
-  desktopInputEnabled: false
+  desktopInputEnabled: false,
+  voiceRepliesEnabled: false,
+  cameraEnabled: false,
+  remindersEnabled: true,
+  notificationsEnabled: false,
+  schedulesEnabled: true,
+  backupEnabled: false,
+  moodTrackingEnabled: true,
+  proactiveSpeechEnabled: false,
+  headsUpEnabled: false,
+  overdueNudgesEnabled: false,
+  quietHoursEnabled: true,
+  quietStart: "22:00",
+  quietEnd: "07:00",
+  dndUntil: null,
+  theme: "dark"
 };
 var getSettings = () => ({
   ...DEFAULTS,

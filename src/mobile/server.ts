@@ -50,8 +50,24 @@ const DEFAULTS: Settings = {
   sortModel: 'haiku',
   chatModel: 'sonnet',
   userName: '',
+  voiceModel: 'haiku',
   computerEnabled: false,
-  desktopInputEnabled: false
+  desktopInputEnabled: false,
+  voiceRepliesEnabled: false,
+  cameraEnabled: false,
+  remindersEnabled: true,
+  notificationsEnabled: false,
+  schedulesEnabled: true,
+  backupEnabled: false,
+  moodTrackingEnabled: true,
+  proactiveSpeechEnabled: false,
+  headsUpEnabled: false,
+  overdueNudgesEnabled: false,
+  quietHoursEnabled: true,
+  quietStart: '22:00',
+  quietEnd: '07:00',
+  dndUntil: null,
+  theme: 'dark'
 }
 type MobileSettings = Settings
 const getSettings = (): MobileSettings => ({

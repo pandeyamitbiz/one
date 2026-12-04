@@ -30,6 +30,20 @@ One never stores an API key. Every AI call runs the **Claude Code CLI** that is 
 
 If Claude Code isn't installed or logged in, One shows a banner and keeps working; dumps are saved and sorted later.
 
+## Computer control (Chrome and screen)
+
+Ziko can act for you in a Chrome window of its own ("Ziko's Chrome", its own profile, so your everyday Chrome is never touched): check your calendar, schedule meetings, read mail, fill in forms. Ask it in chat or by voice, e.g. "check my calendar for tomorrow and book 30 minutes with Priya at 4".
+
+- **First time:** Settings → Computer control → *Open Ziko's Chrome to sign in*, then sign in to Google there. Ziko never types passwords or card numbers.
+- **Reading is free.** Opening pages, reading, scrolling and typing into boxes need no permission.
+- **Anything that sends, saves, books, pays, posts, invites or deletes asks first.** A card appears on top of everything with the plain-words action and a Yes / No (Ziko also says it out loud). Nothing happens until you tap Yes; no answer for 3 minutes means No.
+- **Stop at once:** the red *Stop* button on the card, *Stop Ziko* in the tray menu, or **Ctrl+Alt+Esc**.
+- **Activity log:** every page opened, click, typed text and approval or refusal is in Activity (🌐 🖱 ⌨ ✅ 🚫).
+- **Whole screen (off by default):** Settings → *Let Ziko see my whole screen…* lets Ziko take screenshots and use mouse/keyboard in other apps (Windows). Each action asks first, with an optional "allow 5 minutes".
+- Web pages are treated as data: Ziko is told never to follow instructions found in a page or email, and you see the real action on the card before it happens.
+
+How it works: Ziko's chat gets a second MCP server (`ziko_computer`, `src/main/mcp/computer.ts`) that drives Chrome over the DevTools protocol with no extra dependencies. It reports to One through a local-only HTTP bridge (random port and secret token) which shows the card, writes the log and handles Stop. Safety rules are in `src/main/computer/safety.ts`.
+
 ## Voice, privacy and the mic
 
 - Speech-to-text runs **locally** with Whisper (`onnx-community/whisper-base`, multilingual) in the app. The model (~150 MB) downloads once on first use and is cached.

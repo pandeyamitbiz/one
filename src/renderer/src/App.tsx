@@ -17,6 +17,8 @@ import { Scan } from './pages/Scan'
 import { Activity, Files } from './pages/Activity'
 import { Settings } from './pages/Settings'
 import { Capture } from './pages/Capture'
+import { Overlay } from './pages/Overlay'
+import { speak } from './voice/tts'
 
 const NAV: { path: string; label: string; ico: string }[] = [
   { path: '/', label: 'Today', ico: '☀' },
@@ -39,7 +41,7 @@ async function loadSettings(): Promise<void> {
   if (store.get().settings?.voiceGender !== s.voiceGender) clearVoiceCache()
   store.set({ settings: s })
   setPreferredVoice(s.voiceName)
-  if (!location.hash.startsWith('#/capture')) voice.configure({ wakeEnabled: s.wakeWordEnabled, wakeWord: s.wakeWord, language: s.language })
+  if (!location.hash.startsWith('#/capture') && !location.hash.startsWith('#/overlay')) voice.configure({ wakeEnabled: s.wakeWordEnabled, wakeWord: s.wakeWord, language: s.language })
 }
 
 async function loadMood(): Promise<void> {
@@ -61,6 +63,18 @@ function useBridge(): void {
       window.one.on.notify((n) => toast(`${n.title}: ${n.body}`)),
       window.one.on.settingsChanged(() => void loadSettings())
     ]
+    // Ziko says out loud what it wants to do, so you can answer on the card (only in the main window).
+    if (!location.hash.startsWith('#/overlay') && !location.hash.startsWith('#/capture')) {
+      let asked = ''
+      offs.push(
+        window.one.on.computer((st) => {
+          if (st.pending && st.pending.id !== asked) {
+            asked = st.pending.id
+            void speak(`${st.pending.summary}. Please tap Yes or No on the card.`).catch(() => undefined)
+          }
+        })
+      )
+    }
     return () => offs.forEach((o) => o())
   }, [])
 }
@@ -106,6 +120,7 @@ export function App(): ReactElement {
   const [inbox] = useData(() => window.one.items.list({ sortState: 1 }), [], [] as Item[])
 
   if (path === '/capture') return <Capture />
+  if (path === '/overlay') return <Overlay />
 
   return (
     <div className="app">

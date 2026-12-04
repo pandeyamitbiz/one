@@ -11,6 +11,7 @@ import {
   shell,
   session,
   screen,
+  desktopCapturer,
   protocol,
   net
 } from 'electron'
@@ -26,6 +27,9 @@ import { claudeHealth, setClaudePath } from './ai/claude'
 import { isBackupDue, isScheduleDue } from './scheduler'
 import type { ItemQuery, NewItem, Settings } from '../shared/types'
 import { moveAcross } from './mcp/tools'
+import { ComputerBridge } from './computer/bridge'
+import { runDesktop } from './computer/desktop'
+import { ensureChrome } from './computer/cdp'
 import { dirname } from 'node:path'
 
 const isDev = !app.isPackaged && !!process.env.ELECTRON_RENDERER_URL
@@ -50,7 +54,10 @@ const paths = {
   attachmentsDir: join(dataDir, 'files'),
   trashDir: join(dataDir, 'trash'),
   mcpScript: join(__dirname, 'mcp.js').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'),
-  nodeExe: process.execPath
+  computerScript: join(__dirname, 'computer.js').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'),
+  chromeProfileDir: join(app.getPath('userData'), 'ziko-chrome'),
+  nodeExe: process.execPath,
+  bridge: () => ({ url: bridge.url, token: bridge.token })
 }
 mkdirSync(dataDir, { recursive: true })
 const db = new OneDb(paths.dbPath)
@@ -74,7 +81,9 @@ const DEFAULTS: Settings = {
   startWithWindows: true,
   sortModel: 'haiku',
   chatModel: 'sonnet',
-  userName: userInfo().username
+  userName: userInfo().username,
+  computerEnabled: true,
+  desktopInputEnabled: false
 }
 
 function getSettings(): Settings {
@@ -99,9 +108,84 @@ function broadcast(channel: string, ...args: unknown[]): void {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, ...args)
 }
 
+// ---------------- computer control (browser + screen) ----------------
+
+let overlayWin: BrowserWindow | null = null
+let overlayHideTimer: NodeJS.Timeout | null = null
+
+const bridge = new ComputerBridge({
+  log: (summary) => {
+    db.logActivity('computer', 'computer', '', summary, null)
+    broadcast('data:changed')
+  },
+  onState: (st) => {
+    broadcast('computer:state', st)
+    syncOverlay(st.active || !!st.pending)
+  },
+  desktopEnabled: () => getSettings().desktopInputEnabled,
+  desktopInput: (r) => runDesktop(r),
+  screenshot: async () => {
+    const d = screen.getPrimaryDisplay()
+    const w = Math.round(d.size.width * d.scaleFactor)
+    const h = Math.round(d.size.height * d.scaleFactor)
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: h } })
+    const src = sources.find((x) => x.display_id === String(d.id)) ?? sources[0]
+    if (!src) throw new Error('No screen found')
+    const img = w > 1568 ? src.thumbnail.resize({ width: 1568 }) : src.thumbnail
+    const size = img.getSize()
+    return { data: img.toPNG().toString('base64'), width: size.width, height: size.height, scale: w / size.width }
+  }
+})
+
+function createOverlay(): void {
+  overlayWin = new BrowserWindow({
+    width: 400,
+    height: 96,
+    show: false,
+    frame: false,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    focusable: true,
+    title: 'Ziko is working',
+    icon: iconPath('icon.png'),
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false }
+  })
+  overlayWin.setAlwaysOnTop(true, 'screen-saver')
+  overlayWin.on('closed', () => (overlayWin = null))
+  loadRoute(overlayWin, '/overlay')
+}
+
+/** Show the always-on-top Stop / confirmation card while Ziko controls the computer; hide it shortly after. */
+function syncOverlay(wanted: boolean): void {
+  if (overlayHideTimer) clearTimeout(overlayHideTimer)
+  overlayHideTimer = null
+  if (wanted) {
+    if (!overlayWin) createOverlay()
+    const st = bridge.state()
+    const { workArea } = screen.getPrimaryDisplay()
+    const height = st.pending ? (st.pending.detail ? 330 : 250) : 96
+    overlayWin!.setBounds({ x: workArea.x + workArea.width - 420, y: workArea.y + workArea.height - height - 16, width: 400, height })
+    if (!overlayWin!.isVisible()) overlayWin!.showInactive()
+    if (st.pending) overlayWin!.flashFrame(true)
+  } else {
+    overlayHideTimer = setTimeout(() => overlayWin?.hide(), 2500)
+  }
+}
+
+/** The big Stop: cancel every chat run, deny open questions, drop the browser connection. */
+function stopComputer(): void {
+  bridge.stopAll()
+  for (const ac of chatAborts.values()) ac.abort()
+  broadcast('ziko:state', 'idle')
+  notify('Ziko stopped', 'Ziko has stopped controlling your computer.')
+}
+
 const assistant = new Assistant(db, paths, getSettings, {
   onChanged: () => broadcast('data:changed'),
-  onZiko: (s) => broadcast('ziko:state', s)
+  onZiko: (s) => broadcast('ziko:state', s),
+  onChatStart: () => bridge.beginSession(),
+  onChatEnd: () => bridge.endSession()
 })
 assistant.ensureDirs()
 
@@ -189,6 +273,7 @@ function createTray(): void {
     { label: 'Open One', click: () => showMain() },
     { label: 'Quick capture', accelerator: 'CommandOrControl+Shift+Space', click: () => toggleCapture() },
     { label: 'Talk to Ziko', click: () => showMain('/ask?voice=1') },
+    { label: '⏹ Stop Ziko (Ctrl+Alt+Esc)', click: () => stopComputer() },
     { type: 'separator' },
     {
       label: 'Listen for "Hey Ziko"',
@@ -447,6 +532,13 @@ function registerIpc(): void {
     if (!s.naturalVoice || typeof text !== 'string' || !text.trim()) return null
     return new Uint8Array(await synthesize(text.slice(0, 1500), s.voiceGender))
   })
+  h('computer:state', () => bridge.state())
+  h('computer:answer', (id: string, decision: 'allow' | 'allow5' | 'deny') => bridge.answer(id, decision))
+  h('computer:stop', () => stopComputer())
+  h('computer:openChrome', async (url?: string) => {
+    await ensureChrome({ profileDir: paths.chromeProfileDir, url: url || 'https://accounts.google.com' })
+    return true
+  })
   h('claude:health', () => claudeHealth())
   h('briefing:run', () => assistant.briefing())
   h('backup:now', () => backupNow())
@@ -476,7 +568,7 @@ function registerIpc(): void {
 
 app.on('second-instance', () => showMain())
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   const rendererDir = join(__dirname, '../renderer')
   protocol.handle('app', (req) => {
     const { pathname } = new URL(req.url)
@@ -491,6 +583,8 @@ app.whenReady().then(() => {
     ['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write'].includes(permission)
   )
   registerIpc()
+  await bridge.start()
+  globalShortcut.register('Control+Alt+Escape', stopComputer)
   const s = getSettings()
   db.setSetting('approvedFolders', s.approvedFolders)
   applySettings(s)
@@ -506,6 +600,7 @@ app.on('before-quit', () => {
 })
 app.on('will-quit', () => {
   globalShortcut.unregisterAll()
+  bridge.stop()
   db.close()
 })
 app.on('window-all-closed', () => {

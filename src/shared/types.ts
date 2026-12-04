@@ -141,6 +141,31 @@ export interface Settings {
   sortModel: string
   chatModel: string
   userName: string
+  /** Let Ziko drive a Chrome window (open pages, read, click, type) on your behalf */
+  computerEnabled: boolean
+  /** Let Ziko see the whole screen and use the mouse/keyboard outside the browser (asks every time) */
+  desktopInputEnabled: boolean
+}
+
+/** A question Ziko needs you to answer before it does something that sends, submits, pays, books or deletes. */
+export interface ComputerConfirm {
+  id: string
+  /** Plain words: what is about to happen */
+  summary: string
+  /** Extra detail, e.g. the page and the text of the form */
+  detail: string
+  /** desktop = mouse/keyboard outside the browser; offers "allow for 5 minutes" */
+  kind: 'browser' | 'desktop'
+  at: string
+}
+
+export interface ComputerState {
+  /** Ziko is (or just was) controlling the browser or screen in this chat */
+  active: boolean
+  stopped: boolean
+  pending: ComputerConfirm | null
+  /** Short description of the latest action, for the overlay */
+  last: string
 }
 
 export type ZikoState =

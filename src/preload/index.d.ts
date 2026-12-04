@@ -1,5 +1,5 @@
 import type {
-  ActivityEntry, Attachment, ChatMessage, ChatSession, ClaudeHealth, Item, ItemQuery, MoodLog, NewItem, Schedule, Settings
+  ActivityEntry, Attachment, ComputerState, ChatMessage, ChatSession, ClaudeHealth, Item, ItemQuery, MoodLog, NewItem, Schedule, Settings
 } from '../shared/types'
 
 type Off = () => void
@@ -45,6 +45,12 @@ export interface OneApi {
     remove(id: string): Promise<void>
   }
   tts: { synth(text: string): Promise<Uint8Array | null> }
+  computer: {
+    state(): Promise<ComputerState>
+    answer(id: string, decision: 'allow' | 'allow5' | 'deny'): Promise<boolean>
+    stop(): Promise<void>
+    openChrome(url?: string): Promise<boolean>
+  }
   settings: { get(): Promise<Settings>; set(patch: Partial<Settings>): Promise<Settings> }
   claude: { health(): Promise<ClaudeHealth> }
   briefing(): Promise<string>
@@ -58,6 +64,7 @@ export interface OneApi {
     nav(cb: (route: string) => void): Off
     notify(cb: (n: { title: string; body: string }) => void): Off
     settingsChanged(cb: () => void): Off
+    computer(cb: (s: ComputerState) => void): Off
     captureFocus(cb: () => void): Off
   }
 }

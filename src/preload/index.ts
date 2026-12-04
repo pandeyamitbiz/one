@@ -43,6 +43,12 @@ const api = {
     run: invoke('schedules:run')
   },
   mood: { add: invoke('mood:add'), list: invoke('mood:list'), remove: invoke('mood:delete') },
+  computer: {
+    state: invoke('computer:state'),
+    answer: invoke('computer:answer'),
+    stop: invoke('computer:stop'),
+    openChrome: invoke('computer:openChrome')
+  },
   settings: { get: invoke('settings:get'), set: invoke('settings:set') },
   tts: { synth: invoke('tts:synth') },
   claude: { health: invoke('claude:health') },
@@ -57,6 +63,7 @@ const api = {
     nav: on('nav'),
     notify: on('notify'),
     settingsChanged: on('settings:changed'),
+    computer: on('computer:state'),
     captureFocus: on('capture:focus')
   }
 }

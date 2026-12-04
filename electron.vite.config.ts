@@ -7,7 +7,9 @@ export default defineConfig({
     resolve: { alias: { '@shared': resolve('src/shared') } },
     build: {
       rollupOptions: {
-        input: { index: resolve('src/main/index.ts'), mcp: resolve('src/main/mcp/server.ts') }
+        input: { index: resolve('src/main/index.ts'), mcp: resolve('src/main/mcp/server.ts'),
+          computer: resolve('src/main/mcp/computer.ts')
+        }
       }
     }
   },

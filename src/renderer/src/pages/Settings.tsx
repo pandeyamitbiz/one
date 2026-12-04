@@ -138,6 +138,29 @@ export function Settings(): ReactElement {
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Computer control</h3>
+        <p className="small muted">
+          Ziko can use its own Chrome window to check your calendar, schedule meetings, read mail and fill in forms for you. Reading is free.
+          Anything that sends, saves, books, pays, posts or deletes needs your OK on a card first. Everything Ziko does is in Activity. Stop it any time with the
+          Stop button on the card, from the tray menu, or with Ctrl+Alt+Esc.
+        </p>
+        <label className="row" style={{ marginBottom: 8 }}>
+          <input type="checkbox" checked={s.computerEnabled} onChange={(e) => void set({ computerEnabled: e.target.checked })} />
+          Let Ziko use Chrome for me
+        </label>
+        <label className="row" style={{ marginBottom: 8 }}>
+          <input type="checkbox" checked={s.desktopInputEnabled} onChange={(e) => void set({ desktopInputEnabled: e.target.checked })} />
+          Let Ziko see my whole screen and use the mouse and keyboard in other apps (asks every time)
+        </label>
+        <div className="row">
+          <button className="btn" onClick={() => void guard(window.one.computer.openChrome(), 'Opened Ziko’s Chrome')}>
+            Open Ziko’s Chrome to sign in
+          </button>
+          <span className="small muted">Sign in to Google (calendar, mail) once; Ziko never types passwords.</span>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
         <h3>Voice</h3>
         <label className="row" style={{ marginBottom: 8 }}>
           <input type="checkbox" checked={s.wakeWordEnabled} onChange={(e) => void set({ wakeWordEnabled: e.target.checked })} />

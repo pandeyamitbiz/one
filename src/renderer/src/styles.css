@@ -109,3 +109,12 @@ video.cam { width: 100%; border-radius: 12px; background: #000; }
 table.t { width: 100%; border-collapse: collapse; }
 table.t td, table.t th { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Computer-control overlay (always-on-top Stop / confirm card) */
+.overlay { height: 100vh; box-sizing: border-box; padding: 14px 16px; background: var(--panel); border: 2px solid var(--accent); border-radius: 14px; overflow: hidden; }
+.overlay-head { font-weight: 700; }
+.overlay-q { font-size: 15px; margin-top: 6px; }
+.overlay-detail { color: var(--muted); font-size: 12px; margin-top: 4px; max-height: 110px; overflow: auto; white-space: pre-wrap; }
+.overlay-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); animation: overlay-pulse 1.2s ease-in-out infinite; }
+@keyframes overlay-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .overlay-dot { animation: none; } }

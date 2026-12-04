@@ -90,3 +90,7 @@ tests           unit tests and the end-to-end smoke test
 ```
 
 Data lives in `%APPDATA%\One\data` (`one.db`, `files\`, `trash\`).
+
+## On your phone or tablet
+
+A light Android version (Today, Plan, Review, items, Ziko chat) runs in Termux and opens in the phone browser, synced with the laptop. See [docs/MOBILE.md](docs/MOBILE.md).

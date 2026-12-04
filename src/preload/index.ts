@@ -53,6 +53,7 @@ const api = {
   tts: { synth: invoke('tts:synth') },
   claude: { health: invoke('claude:health') },
   briefing: invoke('briefing:run'),
+  sync: { now: invoke('sync:now') },
   backup: { now: invoke('backup:now'), exportJson: invoke('backup:export'), importJson: invoke('backup:import') },
   folders: { pick: invoke('folders:pick') },
   app: { openMain: invoke('app:openMain'), hideCapture: invoke('capture:hide'), paths: invoke('app:paths') },

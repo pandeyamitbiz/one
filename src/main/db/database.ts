@@ -304,12 +304,12 @@ export class OneDb {
   deleteItem(id: string): void {
     const before = this.getItem(id)
     if (!before) return
-    this.db.prepare('UPDATE items SET deleted_at = ? WHERE id = ?').run(now(), id)
+    this.db.prepare('UPDATE items SET deleted_at = ?, updated_at = ? WHERE id = ?').run(now(), now(), id)
     this.logActivity('delete', 'item', id, `Moved ${before.type} "${before.title}" to trash`, before)
   }
 
   restoreItem(id: string): void {
-    this.db.prepare('UPDATE items SET deleted_at = NULL WHERE id = ?').run(id)
+    this.db.prepare('UPDATE items SET deleted_at = NULL, updated_at = ? WHERE id = ?').run(now(), id)
     const item = this.getItem(id)
     if (item) this.logActivity('restore', 'item', id, `Restored "${item.title}"`, null)
   }

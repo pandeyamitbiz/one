@@ -1,9 +1,13 @@
-import { useEffect, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import type { Item } from '@shared/types'
 import { navigate, useRoute } from './lib/router'
 import { setZiko, store, toast, useApp } from './lib/store'
 import { useData } from './lib/hooks'
-import { Toasts, ZikoDock } from './components/ui'
+import { ItemEditor, Toasts, ZikoDock } from './components/ui'
+import { Palette } from './components/Palette'
+import { FocusBar } from './components/FocusBar'
+import { Plan } from './pages/Plan'
+import { Review } from './pages/Review'
 import { Ziko } from './ziko/Ziko'
 import { voice } from './voice/controller'
 import { clearVoiceCache, setPreferredVoice } from './voice/tts'
@@ -22,6 +26,7 @@ import { speak } from './voice/tts'
 
 const NAV: { path: string; label: string; ico: string }[] = [
   { path: '/', label: 'Today', ico: '☀' },
+  { path: '/plan', label: 'Plan', ico: '🗓' },
   { path: '/inbox', label: 'Inbox', ico: '📥' },
   { path: '/ask', label: 'Ask Ziko', ico: '💬' },
   { path: '/tasks', label: 'Tasks', ico: '✓' },
@@ -29,6 +34,7 @@ const NAV: { path: string; label: string; ico: string }[] = [
   { path: '/conversations', label: 'Conversations', ico: '🗣' },
   { path: '/notes', label: 'Notes', ico: '✎' },
   { path: '/mind', label: 'Mind', ico: '💙' },
+  { path: '/review', label: 'Review', ico: '📊' },
   { path: '/schedules', label: 'Schedules', ico: '⏰' },
   { path: '/scan', label: 'Scan', ico: '📷' },
   { path: '/files', label: 'Files', ico: '📎' },
@@ -81,10 +87,14 @@ function useBridge(): void {
 
 function Page({ path, query }: { path: string; query: URLSearchParams }): ReactElement {
   switch (path) {
+    case '/plan':
+      return <Plan />
+    case '/review':
+      return <Review />
     case '/inbox':
       return <Inbox />
     case '/ask':
-      return <Ask startVoice={query.get('voice') === '1'} />
+      return <Ask startVoice={query.get('voice') === '1'} prefill={query.get('q') ?? undefined} />
     case '/tasks':
       return <Library type="task" />
     case '/decisions':
@@ -117,7 +127,20 @@ export function App(): ReactElement {
   const { path, query } = useRoute()
   const ziko = useApp((s) => s.ziko)
   const mood = useApp((s) => s.mood)
+  const [palette, setPalette] = useState(false)
+  const [opened, setOpened] = useState<Item | null>(null)
   const [inbox] = useData(() => window.one.items.list({ sortState: 1 }), [], [] as Item[])
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPalette((p) => !p)
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
 
   if (path === '/capture') return <Capture />
   if (path === '/overlay') return <Overlay />
@@ -138,6 +161,9 @@ export function App(): ReactElement {
             {n.path === '/inbox' && inbox.length > 0 && <span className="count">{inbox.length}</span>}
           </button>
         ))}
+        <button className="nav" onClick={() => setPalette(true)} title="Search or jump anywhere">
+          <span className="ico">⌘</span>Quick find<span className="count" style={{ background: 'var(--panel2)', color: 'var(--muted)' }}>Ctrl+K</span>
+        </button>
         <div className="spacer" />
         <button className={`nav${path === '/settings' ? ' on' : ''}`} onClick={() => navigate('/settings')}>
           <span className="ico">⚙</span>Settings
@@ -147,6 +173,9 @@ export function App(): ReactElement {
         <Page path={path} query={query} />
       </main>
       {path !== '/ask' && <ZikoDock />}
+      <FocusBar />
+      {palette && <Palette onClose={() => setPalette(false)} onOpenItem={setOpened} />}
+      {opened && <ItemEditor item={opened} onClose={() => setOpened(null)} />}
       <Toasts />
     </div>
   )

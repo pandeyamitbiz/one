@@ -18,6 +18,11 @@ App id: `com.ameetpandey.one`
 | **Schedules** | Jobs Ziko runs on its own at set times (morning briefing, weekly review, tidy Downloads…), with a notification of the result. |
 | **Scan** | Webcam or photo/PDF: receipts, documents, business cards, whiteboards, handwriting → a note plus tasks. |
 | **Mind** | Mood, energy, stress and sleep check-ins, mood detected from your dumps, a 14-day chart and plain-language patterns. Ziko mirrors your mood. |
+| **Plan** | Open tasks grouped by Overdue, Today, Tomorrow, each day this week, Later and No date. One-click *Tomorrow* / *Next week* snooze (keeps the time and moves the reminder with it). |
+| **Review** | End-of-day and last-7-days review from your own data: finished, captured, decisions made, overdue, mood and sleep, plus decisions waiting for an outcome. *Write my review* has Ziko write it in the chat. |
+| **Quick find (Ctrl+K)** | Search every item, jump to any page, start a focus timer, or capture a dump, from the keyboard. |
+| **Focus timer** | 25-minute timer from Today, Plan or Ctrl+K. Ziko works quietly, then cheers when time is up. |
+| **Getting started** | A short checklist on Today for first-time setup. Hide it any time. |
 | **Safety net** | Activity log with undo, 30-day trash for items and files, daily backup to a folder (defaults to OneDrive), JSON export/import. |
 
 ## How the AI works (no API key)

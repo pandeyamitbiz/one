@@ -5,6 +5,9 @@ import { useData } from '../lib/hooks'
 import { guard, useApp } from '../lib/store'
 import { navigate } from '../lib/router'
 import { MoodCheckin } from './Mind'
+import { onboardingSteps } from '../lib/onboarding'
+import { focus } from '../lib/focus'
+import type { Schedule } from '@shared/types'
 
 function greeting(name: string): string {
   const h = new Date().getHours()
@@ -25,6 +28,19 @@ export function Today(): ReactElement {
   const [recent] = useData(() => window.one.items.list({ limit: 6 }), [], [] as Item[])
   const [moods] = useData(() => window.one.mood.list(new Date(new Date().setHours(0, 0, 0, 0)).toISOString()), [], [] as MoodLog[])
   const [health] = useData<ClaudeHealth | null>(() => window.one.claude.health(), [], null)
+  const [schedules] = useData(() => window.one.schedules.list(), [], [] as Schedule[])
+  const [allMoods] = useData(() => window.one.mood.list(), [], [] as MoodLog[])
+  const [anyItems] = useData(() => window.one.items.list({ limit: 1 }), [], [] as Item[])
+  const [hidden, setHidden] = useState(() => localStorage.getItem('one.gettingStarted') === 'off')
+  const steps = onboardingSteps({
+    userName: settings?.userName ?? '',
+    itemCount: anyItems.length,
+    moodCheckins: allMoods.filter((m) => m.source === 'checkin').length,
+    scheduleCount: schedules.length,
+    approvedFolders: settings?.approvedFolders.length ?? 0,
+    claudeOk: !!health?.ok
+  })
+  const remaining = steps.filter((s) => !s.done)
   const reviews = decisions.filter((d) => d.data.reviewOn && new Date(String(d.data.reviewOn)) <= endOfDay)
   const checkedIn = moods.some((m) => m.source === 'checkin')
 
@@ -49,6 +65,44 @@ export function Today(): ReactElement {
         anywhere
       </p>
       <CaptureBar big />
+      <div className="row" style={{ marginTop: 10 }}>
+        <button className="btn" onClick={() => navigate('/plan')}>
+          🗓 Plan my week
+        </button>
+        <button className="btn" onClick={() => navigate('/review')}>
+          📊 Review
+        </button>
+        <button className="btn" onClick={() => focus.start('Focus time', 25)} title="25 minute focus timer">
+          🎯 Focus 25 min
+        </button>
+      </div>
+
+      {!hidden && remaining.length > 0 && settings && (
+        <div className="card" style={{ marginTop: 14 }}>
+          <div className="row">
+            <h3 className="grow">Getting started · {steps.length - remaining.length}/{steps.length}</h3>
+            <button
+              className="btn small ghost"
+              onClick={() => {
+                localStorage.setItem('one.gettingStarted', 'off')
+                setHidden(true)
+              }}
+            >
+              Hide
+            </button>
+          </div>
+          <div className="todo-steps">
+            {steps.map((s) => (
+              <button key={s.key} className={`todo-step${s.done ? ' done' : ''}`} disabled={s.done} onClick={() => navigate(s.route)}>
+                <span>{s.done ? '✓' : '○'}</span>
+                <span>
+                  <strong>{s.label}</strong> <span className="small muted">{s.done ? '' : s.hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid2" style={{ marginTop: 16 }}>
         <div className="card">

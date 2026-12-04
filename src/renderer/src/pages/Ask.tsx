@@ -15,7 +15,7 @@ const SUGGESTIONS = [
   'How have I been sleeping this week?'
 ]
 
-export function Ask({ startVoice }: { startVoice?: boolean }): ReactElement {
+export function Ask({ startVoice, prefill }: { startVoice?: boolean; prefill?: string }): ReactElement {
   const active = useApp((s) => s.chatSessionId)
   const mode = useApp((s) => s.voiceMode)
   const ziko = useApp((s) => s.ziko)
@@ -75,6 +75,16 @@ export function Ask({ startVoice }: { startVoice?: boolean }): ReactElement {
     await guard(window.one.chat.send(id, t))
     setBusy(false)
   }
+
+  const sentPrefill = useRef('')
+  useEffect(() => {
+    // "?q=…" from Review or the command palette: ask it once.
+    if (prefill && sentPrefill.current !== prefill && !busy) {
+      sentPrefill.current = prefill
+      void send(prefill)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill])
 
   const attach = async (): Promise<void> => {
     const files = await guard(window.one.attachments.pick(null))

@@ -13,7 +13,8 @@ import {
   screen,
   desktopCapturer,
   protocol,
-  net
+  net,
+  powerMonitor
 } from 'electron'
 import { synthesize } from './tts'
 import { pathToFileURL } from 'node:url'
@@ -26,6 +27,7 @@ import { Assistant } from './assistant'
 import { claudeHealth, setClaudePath } from './ai/claude'
 import { syncFolder } from './sync'
 import { isBackupDue, isScheduleDue } from './scheduler'
+import { digestText, isDnd, isQuiet, nextMorning, overdue, pruneFired, spokenSummary, upcoming } from './wake'
 import type { ItemQuery, NewItem, Settings } from '../shared/types'
 import { FEATURES, FEATURE_GROUPS, type FeatureKey } from '../shared/features'
 import { moveAcross } from './mcp/tools'
@@ -95,6 +97,13 @@ const DEFAULTS: Settings = {
   schedulesEnabled: true,
   backupEnabled: true,
   moodTrackingEnabled: true,
+  proactiveSpeechEnabled: true,
+  headsUpEnabled: true,
+  overdueNudgesEnabled: true,
+  quietHoursEnabled: true,
+  quietStart: '22:00',
+  quietEnd: '07:00',
+  dndUntil: null,
   theme: 'dark'
 }
 
@@ -223,7 +232,7 @@ function createMainWindow(show: boolean): void {
     icon: iconPath('icon.png'),
     backgroundColor: '#0f1115',
     autoHideMenuBar: true,
-    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false }
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, backgroundThrottling: false }
   })
   mainWin.once('ready-to-show', () => show && mainWin?.show())
   mainWin.on('close', (e) => {
@@ -297,6 +306,14 @@ function trayMenu(): Electron.Menu {
     { label: '⏹ Stop Ziko (Ctrl+Alt+Esc)', click: () => stopComputer() },
     { type: 'separator' },
     {
+      label: isDnd(s, new Date()) ? `Do not disturb until ${new Date(s.dndUntil!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Do not disturb',
+      submenu: [
+        { label: 'For 1 hour', click: () => setDnd(new Date(Date.now() + 3600000)) },
+        { label: 'Until tomorrow morning', click: () => setDnd(nextMorning(s, new Date())) },
+        { label: 'Turn off', enabled: isDnd(s, new Date()), click: () => setDnd(null) }
+      ]
+    },
+    {
       label: 'Features',
       submenu: [
         ...FEATURE_GROUPS.flatMap((g, i) => [
@@ -352,6 +369,62 @@ function notify(title: string, body: string, route?: string): void {
   n.show()
 }
 
+// ---------------- waking up by itself: alerts, quiet hours, do not disturb ----------------
+
+interface Alert {
+  kind: 'reminder' | 'headsup' | 'overdue' | 'schedule' | 'digest' | 'timer'
+  title: string
+  body: string
+  /** what Ziko says out loud (omit to stay silent) */
+  say?: string
+  route?: string
+}
+
+interface HeldAlert {
+  at: string
+  title: string
+  body: string
+}
+
+/** Show a pop-up and have Ziko react and speak, unless it is quiet time. Returns false when it was held. */
+function wakeAlert(a: Alert, opts: { hold?: boolean } = {}): boolean {
+  const cfg = getSettings()
+  if (opts.hold !== false && isQuiet(cfg, new Date()) && a.kind !== 'timer') {
+    const held = db.getSetting<HeldAlert[]>('heldAlerts', [])
+    held.push({ at: new Date().toISOString(), title: a.title, body: a.body })
+    db.setSetting('heldAlerts', held.slice(-50))
+    return false
+  }
+  notify(a.title, a.body, a.route)
+  if (mainWin && !mainWin.isVisible() && !mainWin.isFocused()) mainWin.flashFrame(true)
+  broadcast('wake:alert', { kind: a.kind, title: a.title, body: a.body, say: cfg.proactiveSpeechEnabled ? a.say : undefined })
+  return true
+}
+
+/** After quiet hours or DND end, one short digest of what was held. */
+function flushHeld(): void {
+  const held = db.getSetting<HeldAlert[]>('heldAlerts', [])
+  if (!held.length) return
+  db.setSetting('heldAlerts', [])
+  const titles = held.map((h) => h.title)
+  wakeAlert(
+    {
+      kind: 'digest',
+      title: `While you were away (${held.length})`,
+      body: digestText(titles),
+      say: `Welcome back. While it was quiet: ${digestText(titles)}.`,
+      route: '/activity'
+    },
+    { hold: false }
+  )
+}
+
+function setDnd(until: Date | null): void {
+  saveSettings({ dndUntil: until ? until.toISOString() : null })
+  broadcast('settings:changed')
+  if (!until) flushHeld()
+}
+
 // ---------------- background ticker: reminders, schedules, backups ----------------
 
 const running = new Set<string>()
@@ -366,13 +439,13 @@ async function runSchedule(id: string): Promise<string> {
   try {
     const out = await assistant.runJob(s.prompt)
     db.markScheduleRun(id, out)
-    notify(`Ziko · ${s.name}`, out.slice(0, 240), '/schedules')
+    wakeAlert({ kind: 'schedule', title: `Ziko · ${s.name}`, body: out.slice(0, 240), say: spokenSummary(`${s.name}. ${out}`), route: '/schedules' })
     broadcast('ziko:state', 'done')
     return out
   } catch (e) {
     const msg = `Failed: ${(e as Error).message}`
     db.markScheduleRun(id, msg)
-    notify(`Ziko · ${s.name}`, msg, '/schedules')
+    wakeAlert({ kind: 'schedule', title: `Ziko · ${s.name}`, body: msg, route: '/schedules' })
     broadcast('ziko:state', 'error')
     return msg
   } finally {
@@ -410,10 +483,50 @@ let lastSortRetry = 0
 async function tick(): Promise<void> {
   const now = new Date()
   const cfg = getSettings()
-  for (const it of cfg.remindersEnabled ? db.dueReminders(now.toISOString()) : []) {
-    db.markReminded(it.id)
-    notify(`⏰ ${it.title}`, it.dueAt ? `Due ${new Date(it.dueAt).toLocaleString()}` : 'Reminder from Ziko', '/tasks')
+  // Back from quiet hours or DND (also covers an expired "until" time): deliver the digest.
+  if (cfg.dndUntil && !isDnd(cfg, now)) saveSettings({ dndUntil: null })
+  const quiet = isQuiet(cfg, now)
+  if (!quiet) flushHeld()
+  // Reminders stay unmarked while quiet, so they fire right after. Many at once (e.g. after sleep) become one alert.
+  const due = cfg.remindersEnabled && !quiet ? db.dueReminders(now.toISOString()) : []
+  for (const it of due) db.markReminded(it.id)
+  if (due.length === 1) {
+    const it = due[0]
+    wakeAlert({
+      kind: 'reminder',
+      title: `⏰ ${it.title}`,
+      body: it.dueAt ? `Due ${new Date(it.dueAt).toLocaleString()}` : 'Reminder from Ziko',
+      say: `Reminder: ${it.title}.`,
+      route: '/tasks'
+    })
     broadcast('ziko:state', 'reminder')
+  } else if (due.length > 1) {
+    const titles = due.map((d) => d.title)
+    wakeAlert({ kind: 'reminder', title: `⏰ ${due.length} reminders`, body: digestText(titles), say: `You have ${due.length} reminders: ${digestText(titles)}.`, route: '/tasks' })
+    broadcast('ziko:state', 'reminder')
+  }
+  if (!quiet && (cfg.headsUpEnabled || cfg.overdueNudgesEnabled)) {
+    const open = db.listItems({ status: 'open', dueBefore: new Date(now.getTime() + 20 * 60000).toISOString(), limit: 200 })
+    let fired = pruneFired(db.getSetting<Record<string, string>>('wakeFired', {}), now)
+    const once = (kind: string, it: { id: string; dueAt: string | null }): boolean => {
+      const key = `${kind}:${it.id}:${it.dueAt}`
+      if (fired[key]) return false
+      fired[key] = now.toISOString()
+      return true
+    }
+    if (cfg.headsUpEnabled) {
+      for (const it of upcoming(open, now, 15)) {
+        if (!once('up', it)) continue
+        const mins = Math.max(1, Math.round((new Date(it.dueAt!).getTime() - now.getTime()) / 60000))
+        wakeAlert({ kind: 'headsup', title: `Coming up: ${it.title}`, body: `In about ${mins} min`, say: `Heads up. ${it.title} in about ${mins} minutes.`, route: '/tasks' })
+      }
+    }
+    if (cfg.overdueNudgesEnabled) {
+      const late = overdue(open, now).filter((it) => once('od', it))
+      if (late.length === 1) wakeAlert({ kind: 'overdue', title: `Overdue: ${late[0].title}`, body: 'This slipped past its due time.', say: `${late[0].title} is overdue.`, route: '/tasks' })
+      else if (late.length > 1) wakeAlert({ kind: 'overdue', title: `${late.length} things are overdue`, body: digestText(late.map((l) => l.title)), say: `${late.length} things are overdue: ${digestText(late.map((l) => l.title))}.`, route: '/tasks' })
+    }
+    db.setSetting('wakeFired', fired)
   }
   if (cfg.schedulesEnabled) for (const s of db.listSchedules()) if (isScheduleDue(s, now)) void runSchedule(s.id)
   if (cfg.backupEnabled && isBackupDue(db.getSetting<string | null>('lastBackupAt', null), now)) {
@@ -608,6 +721,7 @@ function registerIpc(): void {
     const r = await dialog.showOpenDialog({ properties: ['openDirectory'] })
     return r.canceled ? null : r.filePaths[0]
   })
+  h('wake:notify', (title: string, body: string) => notify(title, body, '/plan'))
   h('app:openMain', (route?: string) => showMain(route))
   h('capture:hide', () => captureWin?.hide())
   h('app:paths', () => paths)
@@ -640,6 +754,13 @@ app.whenReady().then(async () => {
   createTray()
   createMainWindow(!process.argv.includes('--hidden'))
   createCaptureWindow()
+  // Laptop sleep/wake: timers pause during sleep, so catch up right after resume and revive the mic.
+  const afterResume = (): void => {
+    setTimeout(() => void tick(), 3000)
+    broadcast('power:resume')
+  }
+  powerMonitor.on('resume', afterResume)
+  powerMonitor.on('unlock-screen', () => setTimeout(() => void tick(), 1000))
   setInterval(() => void tick(), 30000)
   setTimeout(() => void tick(), 5000)
 })

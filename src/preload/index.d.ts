@@ -57,6 +57,7 @@ export interface OneApi {
   sync: { now(): Promise<string> }
   backup: { now(): Promise<string | null>; exportJson(): Promise<string | null>; importJson(): Promise<boolean> }
   folders: { pick(): Promise<string | null> }
+  notifyDesktop(title: string, body: string): Promise<void>
   app: { openMain(route?: string): Promise<void>; hideCapture(): Promise<void>; paths(): Promise<Record<string, string>> }
   filePath(f: File): string
   on: {
@@ -67,6 +68,8 @@ export interface OneApi {
     settingsChanged(cb: () => void): Off
     computer(cb: (s: ComputerState) => void): Off
     captureFocus(cb: () => void): Off
+    wakeAlert(cb: (a: { kind: string; title: string; body: string; say?: string }) => void): Off
+    resume(cb: () => void): Off
   }
 }
 

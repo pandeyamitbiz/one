@@ -56,6 +56,7 @@ const api = {
   sync: { now: invoke('sync:now') },
   backup: { now: invoke('backup:now'), exportJson: invoke('backup:export'), importJson: invoke('backup:import') },
   folders: { pick: invoke('folders:pick') },
+  notifyDesktop: invoke('wake:notify'),
   app: { openMain: invoke('app:openMain'), hideCapture: invoke('capture:hide'), paths: invoke('app:paths') },
   filePath: (f: File): string => webUtils.getPathForFile(f),
   on: {
@@ -65,7 +66,9 @@ const api = {
     notify: on('notify'),
     settingsChanged: on('settings:changed'),
     computer: on('computer:state'),
-    captureFocus: on('capture:focus')
+    captureFocus: on('capture:focus'),
+    wakeAlert: on('wake:alert'),
+    resume: on('power:resume')
   }
 }
 

@@ -21,7 +21,7 @@ const FOLLOW_UP_MS = 8000
 const BARGE_IN_RMS = 0.08
 
 class VoiceController {
-  private mic = new Mic((f) => this.onFrame(f))
+  private mic = new Mic((f) => this.onFrame(f), () => void this.recover())
   private seg = new SpeechSegmenter()
   private wakeEnabled = false
   private sessionId: string | null = null
@@ -80,6 +80,14 @@ class VoiceController {
     if (!(await this.ensureMic())) return
     this.seg.reset()
     this.setMode('waiting', `Say "Hey ${cap(this.wakeName)}"`)
+  }
+
+  /** After sleep/resume or a lost microphone: reopen the mic so "Hey Ziko" keeps working. */
+  async recover(): Promise<void> {
+    if (!this.wakeEnabled) return
+    if (this.mode === 'thinking' || this.mode === 'speaking') return
+    await this.mic.stop()
+    await this.startWaiting()
   }
 
   /** Push-to-talk / click on Ziko. */

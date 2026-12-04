@@ -304,6 +304,30 @@ export function Settings(): ReactElement {
         </label>
       </div>
 
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>When Ziko wakes up by itself</h3>
+        <p className="small muted">
+          One lives in the tray and starts with Windows. It speaks reminders, heads-ups and your briefing on its own. Pick what, and when it should stay quiet.
+          The switches for each are on the Features page.
+        </p>
+        <div className="grid2">
+          <label className="field">
+            Quiet hours start
+            <input className="in" type="time" value={s.quietStart} onChange={(e) => void set({ quietStart: e.target.value })} />
+          </label>
+          <label className="field">
+            Quiet hours end
+            <input className="in" type="time" value={s.quietEnd} onChange={(e) => void set({ quietEnd: e.target.value })} />
+          </label>
+        </div>
+        <p className="small muted" style={{ marginTop: 8 }}>
+          {s.dndUntil && new Date(s.dndUntil) > new Date()
+            ? `Do not disturb is on until ${new Date(s.dndUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. `
+            : ''}
+          Do not disturb is in the tray menu: right-click Ziko's icon near the clock.
+        </p>
+      </div>
+
       <ZikoGallery />
     </div>
   )

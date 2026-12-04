@@ -137,6 +137,8 @@ export interface Settings {
   naturalVoice: boolean
   language: 'auto' | 'en' | 'hi'
   backupFolder: string
+  /** Shared folder (OneDrive, Syncthing...) used to keep One in sync with your phone or tablet */
+  syncFolder: string
   startWithWindows: boolean
   sortModel: string
   chatModel: string

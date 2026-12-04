@@ -24,6 +24,7 @@ import { randomUUID } from 'node:crypto'
 import { OneDb } from './db/database'
 import { Assistant } from './assistant'
 import { claudeHealth, setClaudePath } from './ai/claude'
+import { syncFolder } from './sync'
 import { isBackupDue, isScheduleDue } from './scheduler'
 import type { ItemQuery, NewItem, Settings } from '../shared/types'
 import { moveAcross } from './mcp/tools'
@@ -78,6 +79,7 @@ const DEFAULTS: Settings = {
   naturalVoice: true,
   language: 'auto',
   backupFolder: defaultBackupFolder(),
+  syncFolder: '',
   startWithWindows: true,
   sortModel: 'haiku',
   chatModel: 'sonnet',
@@ -368,6 +370,16 @@ function backupNow(): string | null {
   return file
 }
 
+let lastSync = 0
+function syncNow(): string {
+  const folder = getSettings().syncFolder
+  if (!folder) throw new Error('Choose a sync folder in Settings first.')
+  const r = syncFolder(db, folder)
+  if (r.added || r.updated) broadcast('data:changed')
+  if (r.errors.length) throw new Error(r.errors.join('; '))
+  return `${r.devices} other device${r.devices === 1 ? '' : 's'}: ${r.added} new, ${r.updated} updated`
+}
+
 let lastSortRetry = 0
 async function tick(): Promise<void> {
   const now = new Date()
@@ -383,6 +395,14 @@ async function tick(): Promise<void> {
       db.purgeTrash(30)
     } catch {
       /* backup folder unavailable; try next tick */
+    }
+  }
+  if (getSettings().syncFolder && Date.now() - lastSync > 60000) {
+    lastSync = Date.now()
+    try {
+      syncNow()
+    } catch {
+      /* folder unavailable or a file still uploading; try next minute */
     }
   }
   if (Date.now() - lastSortRetry > 5 * 60000) {
@@ -543,6 +563,7 @@ function registerIpc(): void {
   h('claude:health', () => claudeHealth())
   h('briefing:run', () => assistant.briefing())
   h('backup:now', () => backupNow())
+  h('sync:now', () => syncNow())
   h('backup:export', async () => {
     const r = await dialog.showSaveDialog({ defaultPath: `one-export-${new Date().toISOString().slice(0, 10)}.json` })
     if (r.canceled || !r.filePath) return null

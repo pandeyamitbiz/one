@@ -243,6 +243,24 @@ export function Settings(): ReactElement {
             </button>
           </div>
         </label>
+        <label className="field">
+          Phone and tablet sync folder (a folder shared with your phone by Syncthing or OneDrive; see docs/MOBILE.md)
+          <div className="row">
+            <input className="in" value={s.syncFolder} placeholder="Leave empty to turn sync off" onChange={(e) => void set({ syncFolder: e.target.value })} />
+            <button
+              className="btn"
+              onClick={async () => {
+                const f = await window.one.folders.pick()
+                if (f) void set({ syncFolder: f })
+              }}
+            >
+              Choose
+            </button>
+            <button className="btn" onClick={() => void guard(window.one.sync.now(), 'Synced')}>
+              Sync now
+            </button>
+          </div>
+        </label>
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn" onClick={async () => setLastBackup((await guard(window.one.backup.now(), 'Backed up')) ?? null)}>
             Back up now

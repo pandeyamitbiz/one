@@ -27,6 +27,8 @@ export interface AssistantPaths {
   computerScript: string
   chromeProfileDir: string
   bridge: () => { url: string; token: string }
+  /** Shown to Ziko, e.g. "Android phone" (default: Windows laptop) */
+  deviceName?: string
 }
 
 export interface AssistantEvents {
@@ -37,7 +39,7 @@ export interface AssistantEvents {
   onChatEnd?: () => void
 }
 
-const PERSONA = (name: string): string => `You are Ziko, the friendly robot mascot and voice of "One", ${name || 'the user'}'s personal assistant and second brain on their Windows laptop.
+const PERSONA = (name: string, device = 'Windows laptop'): string => `You are Ziko, the friendly robot mascot and voice of "One", ${name || 'the user'}'s personal assistant and second brain on their ${device}.
 Personality: warm, upbeat, concise, a little playful; you care about how the user feels (mood, energy, stress, sleep) and adapt your tone.
 Language: reply in the language the user used (English, Hindi in Devanagari, or Hinglish in Latin letters).
 Style: short answers that sound good spoken aloud. No markdown tables. Use plain sentences and short lists only when needed.
@@ -146,7 +148,7 @@ export class Assistant {
     const useComputer = s.computerEnabled && needsComputer(text, lastReply)
     const brief = fast ? '\n(Spoken conversation: answer in one to three short sentences.)' : ''
     const prompt = first
-      ? `${PERSONA(s.userName)}${useComputer ? `\n${COMPUTER_RULES}` : ''}\n\nAllowed folders: ${s.approvedFolders.join('; ') || '(none yet)'}\nUploaded/scanned files live in: ${this.paths.attachmentsDir}\n\n${this.context()}\nUser: ${text}`
+      ? `${PERSONA(s.userName, this.paths.deviceName)}${useComputer ? `\n${COMPUTER_RULES}` : ''}\n\nAllowed folders: ${s.approvedFolders.join('; ') || '(none yet)'}\nUploaded/scanned files live in: ${this.paths.attachmentsDir}\n\n${this.context()}\nUser: ${text}`
       : `${this.context()}\n${text}${brief}`
     this.events.onZiko('thinking')
     this.events.onChatStart?.()
@@ -193,7 +195,7 @@ export class Assistant {
   async runJob(instruction: string): Promise<string> {
     const s = this.settings()
     const res = await runClaude({
-      prompt: `${PERSONA(s.userName)}\nThis is an automatic scheduled job; nobody is watching, so do the work and finish with a short report (2-4 sentences) for a notification.\n${this.context()}\nJob: ${instruction}`,
+      prompt: `${PERSONA(s.userName, this.paths.deviceName)}\nThis is an automatic scheduled job; nobody is watching, so do the work and finish with a short report (2-4 sentences) for a notification.\n${this.context()}\nJob: ${instruction}`,
       model: s.chatModel,
       tools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'WebSearch', 'WebFetch'],
       allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'WebSearch', 'WebFetch', 'mcp__one'],

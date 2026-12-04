@@ -54,6 +54,7 @@ export interface OneApi {
   settings: { get(): Promise<Settings>; set(patch: Partial<Settings>): Promise<Settings> }
   claude: { health(): Promise<ClaudeHealth> }
   briefing(): Promise<string>
+  sync: { now(): Promise<string> }
   backup: { now(): Promise<string | null>; exportJson(): Promise<string | null>; importJson(): Promise<boolean> }
   folders: { pick(): Promise<string | null> }
   app: { openMain(route?: string): Promise<void>; hideCapture(): Promise<void>; paths(): Promise<Record<string, string>> }

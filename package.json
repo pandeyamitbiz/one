@@ -1,0 +1,40 @@
+{
+  "name": "one",
+  "productName": "One",
+  "version": "0.1.0",
+  "description": "One: personal assistant and second brain, with Ziko",
+  "author": "Ameet Pandey",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "dist:win": "electron-vite build && electron-builder --win",
+    "test:e2e": "electron-vite build && xvfb-run -a node tests/e2e/smoke.mjs",
+    "icons": "node scripts/make-icons.cjs",
+    "mobile:build": "node scripts/build-mobile.mjs",
+    "mobile:start": "node mobile/server.mjs"
+  },
+  "devDependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "msedge-tts": "^2.1.1"
+  }
+}

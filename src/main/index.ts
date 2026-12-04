@@ -24,6 +24,8 @@ import { Assistant } from './assistant'
 import { claudeHealth, setClaudePath } from './ai/claude'
 import { isBackupDue, isScheduleDue } from './scheduler'
 import type { ItemQuery, NewItem, Settings } from '../shared/types'
+import { moveAcross } from './mcp/tools'
+import { dirname } from 'node:path'
 
 const isDev = !app.isPackaged && !!process.env.ELECTRON_RENDERER_URL
 
@@ -35,7 +37,9 @@ app.setAppUserModelId('com.ameetpandey.one')
 if (process.env.ONE_USER_DATA) app.setPath('userData', process.env.ONE_USER_DATA)
 
 if (!app.requestSingleInstanceLock()) {
-  app.quit()
+  // Another One is already running (it gets focused via 'second-instance'); stop before opening the database.
+  app.exit(0)
+  process.exit(0)
 }
 
 const dataDir = join(app.getPath('userData'), 'data')
@@ -208,12 +212,17 @@ function createTray(): void {
 function applySettings(s: Settings): void {
   setClaudePath(s.claudePath)
   if (registeredHotkey !== s.hotkey) {
-    if (registeredHotkey) globalShortcut.unregister(registeredHotkey)
+    const previous = registeredHotkey
+    if (previous) globalShortcut.unregister(previous)
+    registeredHotkey = ''
+    let ok = false
     try {
-      if (globalShortcut.register(s.hotkey, toggleCapture)) registeredHotkey = s.hotkey
+      ok = globalShortcut.register(s.hotkey, toggleCapture)
     } catch {
-      registeredHotkey = ''
+      ok = false
     }
+    if (ok) registeredHotkey = s.hotkey
+    else if (previous && globalShortcut.register(previous, toggleCapture)) registeredHotkey = previous
   }
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.startWithWindows, args: ['--hidden'] })
 }
@@ -259,7 +268,8 @@ function backupNow(): string | null {
   const s = getSettings()
   if (!s.backupFolder) return null
   mkdirSync(s.backupFolder, { recursive: true })
-  const stamp = new Date().toISOString().slice(0, 10)
+  const d = new Date()
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   const file = join(s.backupFolder, `one-${stamp}.db`)
   const tmp = file + '.tmp'
   if (existsSync(tmp)) rmSync(tmp)
@@ -349,7 +359,9 @@ function registerIpc(): void {
     if (r.startsWith('file:')) {
       const [to, from] = r.slice(5).split('=>')
       if (existsSync(from)) throw new Error('The original location is taken; cannot undo.')
-      renameSync(to, from)
+      if (!existsSync(to)) throw new Error('The file is no longer in One trash; cannot undo.')
+      mkdirSync(dirname(from), { recursive: true })
+      moveAcross(to, from)
       db.db.prepare('DELETE FROM activity_log WHERE id = ?').run(id)
       broadcast('data:changed')
       return `Restored ${from}`

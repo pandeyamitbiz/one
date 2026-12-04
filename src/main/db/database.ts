@@ -602,11 +602,14 @@ export class OneDb {
         for (const row of rows) {
           const cols = Object.keys(row).filter((c) => /^[a-z_]+$/.test(c))
           if (!cols.length) continue
+          const key = table === 'settings' ? 'key' : 'id'
+          if (row[key] !== undefined) this.db.prepare(`DELETE FROM ${table} WHERE ${key} = ?`).run(row[key] as string)
           this.db
-            .prepare(`INSERT OR REPLACE INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`)
+            .prepare(`INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`)
             .run(...cols.map((c) => row[c] as string | number | null))
         }
       }
+      this.db.exec("INSERT INTO items_fts(items_fts) VALUES('rebuild')")
       this.db.exec('COMMIT')
     } catch (e) {
       this.db.exec('ROLLBACK')

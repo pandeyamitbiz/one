@@ -20,6 +20,8 @@ export interface ClaudeRunOptions {
   addDirs?: string[]
   mcpConfigPath?: string
   resume?: string | null
+  /** Save the session so a later call can --resume it (chats). */
+  persist?: boolean
   cwd?: string
   timeoutMs?: number
   onText?: (delta: string) => void
@@ -115,7 +117,7 @@ export function buildArgs(o: ClaudeRunOptions): string[] {
   for (const d of o.addDirs ?? []) args.push('--add-dir', d)
   if (o.mcpConfigPath) args.push('--mcp-config', o.mcpConfigPath, '--strict-mcp-config')
   if (o.resume) args.push('--resume', o.resume)
-  else args.push('--no-session-persistence')
+  else if (!o.persist) args.push('--no-session-persistence')
   return args
 }
 

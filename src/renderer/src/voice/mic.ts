@@ -25,8 +25,15 @@ export class Mic {
     return !!this.ctx
   }
 
-  async start(): Promise<void> {
-    if (this.ctx) return
+  private starting: Promise<void> | null = null
+
+  start(): Promise<void> {
+    if (this.ctx) return Promise.resolve()
+    if (!this.starting) this.starting = this.open().finally(() => (this.starting = null))
+    return this.starting
+  }
+
+  private async open(): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
     })
@@ -41,6 +48,7 @@ export class Mic {
   }
 
   async stop(): Promise<void> {
+    await this.starting?.catch(() => undefined)
     this.node?.disconnect()
     this.stream?.getTracks().forEach((t) => t.stop())
     await this.ctx?.close().catch(() => undefined)

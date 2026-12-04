@@ -4,6 +4,15 @@ import type { OneDb } from './db/database'
 import { runClaude, extractJson } from './ai/claude'
 import { parseSortReply, sortPrompt, sortToPatch } from './ai/sort'
 import type { Item, Settings } from '../shared/types'
+import { toUtcIso } from './mcp/tools'
+
+const safeIso = (v: unknown): string | null => {
+  try {
+    return toUtcIso(v)
+  } catch {
+    return null
+  }
+}
 
 export interface AssistantPaths {
   dataDir: string
@@ -30,6 +39,8 @@ When the user mentions something to do, a choice they're weighing, or a talk wit
 Dates: use ISO 8601 with the local UTC offset.`
 
 export class Assistant {
+  private sorting = new Set<string>()
+
   constructor(
     private db: OneDb,
     private paths: AssistantPaths,
@@ -60,7 +71,8 @@ export class Assistant {
   /** Sort a fresh dump with AI. Falls back to a plain note when Claude is unavailable. */
   async sortItem(id: string): Promise<Item | null> {
     const item = this.db.getItem(id)
-    if (!item) return null
+    if (!item || this.sorting.has(id)) return null
+    this.sorting.add(id)
     const dump = item.rawDump || item.title
     this.events.onZiko('thinking')
     try {
@@ -85,12 +97,15 @@ export class Assistant {
       this.events.onZiko('error')
       this.events.onChanged()
       throw e
+    } finally {
+      this.sorting.delete(id)
     }
   }
 
   /** Retry sorting dumps that failed earlier (e.g. while offline). */
   async sortPending(): Promise<void> {
     for (const it of this.db.listItems({ sortState: 0, limit: 10 })) {
+      if (this.sorting.has(it.id)) continue
       try {
         await this.sortItem(it.id)
       } catch {
@@ -119,6 +134,7 @@ export class Assistant {
         addDirs: [...s.approvedFolders, this.paths.attachmentsDir],
         mcpConfigPath: this.mcpConfig(),
         resume: session.claudeSessionId,
+        persist: true,
         cwd: this.paths.dataDir,
         signal,
         onText: (d) => {
@@ -196,7 +212,7 @@ Current time: ${new Date().toString()}`,
       this.db.db.prepare('UPDATE attachments SET item_id = ? WHERE id = ?').run(item.id, attachmentId)
       for (const t of Array.isArray(r.tasks) ? r.tasks : []) {
         if (t && typeof t.title === 'string')
-          this.db.createItem({ type: 'task', title: t.title, dueAt: t.dueAt ?? null, remindAt: t.dueAt ?? null, sortState: 2 }, false)
+          this.db.createItem({ type: 'task', title: t.title, dueAt: safeIso(t.dueAt), remindAt: safeIso(t.dueAt), sortState: 2 }, false)
       }
       this.events.onZiko('done')
       this.events.onChanged()

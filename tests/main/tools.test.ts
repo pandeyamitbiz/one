@@ -35,6 +35,16 @@ describe('MCP tools', () => {
     expect((callTool(ctx, 'search_items', {}) as any[]).length).toBe(1)
   })
 
+  it('stores times from Ziko as UTC so reminders fire on time', () => {
+    const c = callTool(ctx, 'create_item', { type: 'task', title: 'Gym', dueAt: '2026-12-05T09:00:00+05:30', remindAt: '2026-12-05T08:45:00+05:30' }) as any
+    expect(c.dueAt).toBe('2026-12-05T03:30:00.000Z')
+    expect(db.dueReminders('2026-12-05T03:14:00.000Z')).toEqual([])
+    expect(db.dueReminders('2026-12-05T03:15:00.000Z').length).toBe(1)
+    const u = callTool(ctx, 'update_item', { id: c.id, dueAt: null }) as any
+    expect(u.dueAt).toBeNull()
+    expect(() => callTool(ctx, 'update_item', { id: c.id, dueAt: 'next tuesday' })).toThrow(/Invalid date/)
+  })
+
   it('summarizes today and logs mood', () => {
     callTool(ctx, 'create_item', { type: 'task', title: 'Late', dueAt: '2020-01-01T00:00:00Z' })
     callTool(ctx, 'log_mood', { mood: 1, energy: 3 })

@@ -153,7 +153,7 @@ export function isInside(path: string, folders: string[]): boolean {
   })
 }
 
-function moveAcross(from: string, to: string): void {
+export function moveAcross(from: string, to: string): void {
   try {
     renameSync(from, to)
   } catch (e) {
@@ -163,9 +163,19 @@ function moveAcross(from: string, to: string): void {
   }
 }
 
+/** Store all times as UTC ISO strings so text comparisons and sorting stay correct. */
+export function toUtcIso(v: unknown): string | null {
+  if (typeof v !== 'string' || !v) return null
+  const d = new Date(v)
+  if (isNaN(d.getTime())) throw new Error(`Invalid date: ${v}`)
+  return d.toISOString()
+}
+
 function pickItemFields(a: Record<string, unknown>): NewItem {
   const out: Record<string, unknown> = {}
   for (const k of Object.keys(itemFields)) if (a[k] !== undefined) out[k] = a[k]
+  if (out.dueAt !== undefined) out.dueAt = toUtcIso(out.dueAt)
+  if (out.remindAt !== undefined) out.remindAt = toUtcIso(out.remindAt)
   return out as NewItem
 }
 

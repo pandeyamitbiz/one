@@ -101,6 +101,13 @@ describe('other tables', () => {
     other.importAll(dump as never)
     expect(other.listItems()[0].title).toBe('keep me')
     expect(other.listItems({ search: 'keep' }).length).toBe(1)
+    // importing the same export again must not duplicate items or corrupt search
+    other.importAll(dump as never)
+    expect(other.listItems().length).toBe(1)
+    expect(other.listItems({ search: 'keep' }).length).toBe(1)
+    other.updateItem(other.listItems()[0].id, { title: 'renamed' })
+    expect(other.listItems({ search: 'keep' })).toEqual([])
+    expect(other.listItems({ search: 'renamed' }).length).toBe(1)
   })
 })
 

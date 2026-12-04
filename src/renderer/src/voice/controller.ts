@@ -169,6 +169,7 @@ class VoiceController {
       }
       await this.handleUtterance(text, gen)
     } catch (e) {
+      if (gen !== this.generation || /stopped/i.test(String((e as Error).message))) return // interrupted on purpose
       toast(`Voice: ${(e as Error).message}`, 'error')
       setZiko('error')
       if (this.wakeEnabled) void this.startWaiting()

@@ -16,6 +16,8 @@ describe('claude bridge', () => {
     expect(b).not.toContain('--no-session-persistence')
     expect(b.filter((x) => x === '--add-dir').length).toBe(2)
     expect(b).toContain('--strict-mcp-config')
+    // a chat's first turn must be saved so the next turn can --resume it
+    expect(buildArgs({ prompt: 'x', persist: true })).not.toContain('--no-session-persistence')
   })
 
   it('parses stream-json events, preferring deltas', () => {

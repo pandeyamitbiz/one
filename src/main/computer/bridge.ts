@@ -166,7 +166,7 @@ export class ComputerBridge {
           return send(200, { approved: await this.confirm(b.kind === 'desktop' ? 'desktop' : 'browser', String(b.summary ?? ''), String(b.detail ?? '')) })
         case '/screenshot': {
           if (this.stopped) return send(200, { stopped: true })
-          if (!this.hooks.desktopEnabled()) return send(200, { error: 'Screen control is switched off in One → Settings → Computer control.' })
+          if (!this.hooks.desktopEnabled()) return send(200, { error: 'Screen control is switched off. Ask the user to turn on “Screen and mouse control” on the Features page (or Settings → Computer control), then try again.' })
           this.hooks.log('📸 Looked at your screen')
           this.touch('Looking at the screen')
           const shot = await this.hooks.screenshot()
@@ -175,7 +175,7 @@ export class ComputerBridge {
         }
         case '/desktop': {
           if (this.stopped) return send(200, { stopped: true })
-          if (!this.hooks.desktopEnabled()) return send(200, { error: 'Mouse and keyboard control is switched off in One → Settings → Computer control.' })
+          if (!this.hooks.desktopEnabled()) return send(200, { error: 'Mouse and keyboard control is switched off. Ask the user to turn on “Screen and mouse control” on the Features page (or Settings → Computer control), then try again.' })
           const r = b as DesktopRequest
           const what =
             r.kind === 'type' ? `Type “${String(r.text ?? '').slice(0, 60)}” on your screen` :

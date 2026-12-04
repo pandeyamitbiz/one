@@ -1,14 +1,27 @@
 /** Pure text helpers for voice (tested). */
 
+const GREET = '(?:hey|hi|hello|ok|okay|oye|arre|are|he|hay|hai)'
+/** First sound must be Z/J ("Zi-", "Jee-"). R, P, V, S, G, B... start other names and are NOT accepted. */
+const ZIKO = '(?:z|j|zh)(?:i|ee|e|ea|y)(?:k|c|kk|ck|q)(?:o|oh|ou|u|ow|oo)'
+const ZIKO_STRICT = '(?:z|j)(?:i|ee|e)(?:k|c)(?:o|oh)'
+const ZIKO_HI = /(?:हे|है|ओए|अरे)?\s*(?:ज़ी|जी|ज़ि|जि)को/
+
+export interface WakeMatchOptions {
+  /** strict: the greeting ("Hey", "Hi", "OK"...) is required and only the common spellings pass */
+  strict?: boolean
+}
+
+const clean = (s: string): string => s.toLowerCase().replace(/[-]/g, '').replace(/[.,!?।"'’]/g, ' ').replace(/\s+/g, ' ').trim()
+
 /** Does a transcript contain the wake word? Returns the text after it ('' if only the wake word), or null. */
-export function matchWakeWord(transcript: string, name = 'ziko'): string | null {
-  const t = transcript.toLowerCase().replace(/[.,!?।"'’]/g, ' ').replace(/\s+/g, ' ').trim()
+export function matchWakeWord(transcript: string, name = 'ziko', opts: WakeMatchOptions = {}): string | null {
+  const t = clean(transcript)
   const custom = name.toLowerCase().replace(/[^a-z]/g, '')
-  const patterns = [
-    /\b(?:hey|hi|hello|ok|okay|oye|arre|are|he|hay|hai)?\s*(?:z|j|s|g)(?:i|ee|e|ea|y)(?:k|c|kk|ck|q)(?:o|oh|ou|u|ow|oo)\b/,
-    /(?:हे|है|ओए|अरे)?\s*(?:ज़ी|जी|ज़ि|जि|सी|ज़ी़)को/
-  ]
-  if (custom && custom !== 'ziko') patterns.unshift(new RegExp(`\\b(?:hey|hi|ok|okay)?\\s*${custom}\\b`))
+  const patterns: RegExp[] = []
+  if (custom && custom !== 'ziko') patterns.push(new RegExp(`\\b${GREET}?\\s*${custom}\\b`))
+  else if (opts.strict) patterns.push(new RegExp(`\\b${GREET}\\s*${ZIKO_STRICT}\\b`))
+  else patterns.push(new RegExp(`\\b${GREET}?\\s*${ZIKO}\\b`))
+  patterns.push(ZIKO_HI)
   for (const re of patterns) {
     const m = re.exec(t)
     if (m) return t.slice(m.index + m[0].length).trim()

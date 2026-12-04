@@ -149,6 +149,21 @@ export interface Settings {
   computerEnabled: boolean
   /** Let Ziko see the whole screen and use the mouse/keyboard outside the browser (asks every time) */
   desktopInputEnabled: boolean
+  /** Ziko speaks its replies out loud */
+  voiceRepliesEnabled: boolean
+  /** Allow the webcam for Scan */
+  cameraEnabled: boolean
+  /** Due-date reminders */
+  remindersEnabled: boolean
+  /** Desktop pop-up notifications (in-app toasts always show) */
+  notificationsEnabled: boolean
+  /** Scheduled jobs, including the daily briefing */
+  schedulesEnabled: boolean
+  /** Daily automatic backup */
+  backupEnabled: boolean
+  /** Let Ziko notice mood, energy and stress in what you write */
+  moodTrackingEnabled: boolean
+  theme: 'dark' | 'light' | 'system'
 }
 
 /** A question Ziko needs you to answer before it does something that sends, submits, pays, books or deletes. */

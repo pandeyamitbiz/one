@@ -94,3 +94,7 @@ Data lives in `%APPDATA%\One\data` (`one.db`, `files\`, `trash\`).
 ## On your phone or tablet
 
 A light Android version (Today, Plan, Review, items, Ziko chat) runs in Termux and opens in the phone browser, synced with the laptop. See [docs/MOBILE.md](docs/MOBILE.md).
+
+## Features page and quick switches
+
+Open **Features** in the sidebar (Ctrl+/) to switch voice, Ziko's spoken replies, browser control, screen control, webcam scanning, mood tracking, reminders, notifications, schedules/briefing and daily backup on or off. Changes apply instantly and are remembered. The same switches are in the tray menu under **Features**, as icon buttons at the bottom of the sidebar, and in Ctrl+K ("turn off voice"). There is also a light/dark/match-Windows theme, and Alt+1 to Alt+5 jump between main pages.

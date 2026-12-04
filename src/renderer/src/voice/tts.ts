@@ -1,4 +1,5 @@
 import { isHindi, speakable } from './text'
+import { store } from '../lib/store'
 
 /**
  * Ziko's voice. First choice: natural neural voices synthesized by the main process (needs internet).
@@ -98,7 +99,8 @@ function speakSystem(clean: string, onBoundary?: () => void): Promise<void> {
   })
 }
 
-export async function speak(text: string, onBoundary?: () => void): Promise<void> {
+export async function speak(text: string, onBoundary?: () => void, force = false): Promise<void> {
+  if (!force && store.get().settings?.voiceRepliesEnabled === false) return
   const clean = speakable(text)
   if (!clean) return
   const my = generation

@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { Item } from '@shared/types'
 import { navigate } from '../lib/router'
 import { rankCommands, type Command } from '../lib/palette'
-import { guard } from '../lib/store'
+import { guard, store } from '../lib/store'
+import { FEATURES } from '@shared/features'
+import { setFeature } from '../lib/features'
+import { Icon } from './Icon'
 import { focus } from '../lib/focus'
 import { TYPE_ICON } from '../lib/format'
 
@@ -22,6 +25,7 @@ export const PAGES: { path: string; label: string; keywords?: string }[] = [
   { path: '/files', label: 'Files', keywords: 'attachments' },
   { path: '/search', label: 'Search' },
   { path: '/activity', label: 'Activity', keywords: 'undo history log' },
+  { path: '/features', label: 'Features', keywords: 'switches toggles on off voice camera notifications theme' },
   { path: '/settings', label: 'Settings', keywords: 'preferences backup export import' }
 ]
 
@@ -61,13 +65,20 @@ export function Palette({ onClose, onOpenItem }: { onClose: () => void; onOpenIt
       { id: 'focus', label: 'Start a 25 minute focus timer', keywords: 'pomodoro timer', run: go(() => focus.start(term && !term.toLowerCase().startsWith('focus') ? term : 'Focus time', 25)) },
       { id: 'voice', label: 'Talk to Ziko', keywords: 'voice mic', run: go(() => navigate('/ask?voice=1')) }
     )
+    const cfg = store.get().settings
+    if (cfg) {
+      for (const f of FEATURES) {
+        const on = cfg[f.key]
+        list.push({ id: 'f-' + f.key, label: `Turn ${on ? 'off' : 'on'} ${f.label}`, keywords: `${f.keywords ?? ''} ${on ? 'disable stop mute' : 'enable start'} ${f.group}`, run: go(() => void setFeature(f.key, !on)) })
+      }
+    }
     return rankCommands(list, term).slice(0, 7)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q])
   const capture: Command | null = q.trim().length > 1 ? { id: 'capture', label: `Capture “${q.trim()}” as a dump`, run: go(() => void guard(window.one.items.capture(q.trim()), 'Captured. Ziko will sort it.')) } : null
   const rows: { key: string; icon: string; text: string; run: () => void }[] = [
     ...found.map((i) => ({ key: i.id, icon: TYPE_ICON[i.type], text: i.title, run: go(() => onOpenItem(i)) })),
-    ...commands.map((c) => ({ key: c.id, icon: '→', text: c.label, run: c.run })),
+    ...commands.map((c) => ({ key: c.id, icon: c.id.startsWith('f-') ? 'i:sliders' : '→', text: c.label, run: c.run })),
     ...(capture ? [{ key: capture.id, icon: '+', text: capture.label, run: capture.run }] : [])
   ]
   const idx = Math.min(sel, Math.max(0, rows.length - 1))
@@ -98,7 +109,7 @@ export function Palette({ onClose, onOpenItem }: { onClose: () => void; onOpenIt
         <div className="palette-list">
           {rows.map((r, n) => (
             <button key={r.key} className={`palette-row${n === idx ? ' on' : ''}`} onMouseEnter={() => setSel(n)} onClick={r.run}>
-              <span className="ico">{r.icon}</span>
+              <span className="ico">{r.icon.startsWith('i:') ? <Icon name={r.icon.slice(2)} size={16} /> : r.icon}</span>
               <span className="grow">{r.text}</span>
             </button>
           ))}

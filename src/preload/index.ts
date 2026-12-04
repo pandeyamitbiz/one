@@ -44,6 +44,7 @@ const api = {
   },
   mood: { add: invoke('mood:add'), list: invoke('mood:list'), remove: invoke('mood:delete') },
   settings: { get: invoke('settings:get'), set: invoke('settings:set') },
+  tts: { synth: invoke('tts:synth') },
   claude: { health: invoke('claude:health') },
   briefing: invoke('briefing:run'),
   backup: { now: invoke('backup:now'), exportJson: invoke('backup:export'), importJson: invoke('backup:import') },

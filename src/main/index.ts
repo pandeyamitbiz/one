@@ -14,6 +14,7 @@ import {
   protocol,
   net
 } from 'electron'
+import { synthesize } from './tts'
 import { pathToFileURL } from 'node:url'
 import { join, basename, extname } from 'node:path'
 import { homedir, userInfo } from 'node:os'
@@ -66,6 +67,8 @@ const DEFAULTS: Settings = {
   wakeWordEnabled: true,
   wakeWord: 'ziko',
   voiceName: '',
+  voiceGender: 'female',
+  naturalVoice: true,
   language: 'auto',
   backupFolder: defaultBackupFolder(),
   startWithWindows: true,
@@ -415,6 +418,7 @@ function registerIpc(): void {
       return await assistant.chat(sessionId, text, (d) => broadcast('chat:delta', sessionId, d), ac.signal)
     } finally {
       chatAborts.delete(sessionId)
+      broadcast('settings:changed') // Ziko may have changed its voice
     }
   })
   h('chat:stop', (sessionId: string) => chatAborts.get(sessionId)?.abort())
@@ -437,6 +441,11 @@ function registerIpc(): void {
     const s = saveSettings(patch)
     broadcast('settings:changed')
     return s
+  })
+  h('tts:synth', async (text: string) => {
+    const s = getSettings()
+    if (!s.naturalVoice || typeof text !== 'string' || !text.trim()) return null
+    return new Uint8Array(await synthesize(text.slice(0, 1500), s.voiceGender))
   })
   h('claude:health', () => claudeHealth())
   h('briefing:run', () => assistant.briefing())

@@ -24,6 +24,12 @@ describe('MCP tools', () => {
     }
   })
 
+  it('switches Ziko\'s voice and rejects bad values', () => {
+    callTool(ctx, 'set_voice', { gender: 'male' })
+    expect((ctx.db.getSetting('settings', {}) as any).voiceGender).toBe('male')
+    expect(() => callTool(ctx, 'set_voice', { gender: 'robot' })).toThrow()
+  })
+
   it('does full CRUD on items', () => {
     const c = callTool(ctx, 'create_item', { type: 'task', title: 'Pay rent', dueAt: '2026-12-01T00:00:00Z' }) as any
     expect((callTool(ctx, 'search_items', { query: 'rent' }) as any[]).length).toBe(1)

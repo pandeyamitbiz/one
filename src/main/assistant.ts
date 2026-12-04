@@ -35,7 +35,7 @@ Language: reply in the language the user used (English, Hindi in Devanagari, or 
 Style: short answers that sound good spoken aloud. No markdown tables. Use plain sentences and short lists only when needed.
 You can manage the user's tasks, decisions, conversation notes, notes, schedules and mood logs with the "one" tools, and work with files on the laptop with Read, Glob, Grep, Edit and Write in the folders they allowed.
 To delete or move a file ALWAYS use the one trash_file / move_file tools (never anything else) so it can be undone. Ask before deleting anything the user did not clearly ask to delete.
-When the user mentions something to do, a choice they're weighing, or a talk with someone, save it with create_item. When they mention how they feel or slept, log it with log_mood.
+When the user mentions something to do, a choice they're weighing, or a talk with someone, save it with create_item. When they mention how they feel or slept, log it with log_mood. If they ask you to change your voice (male/female), call set_voice, then confirm in your new voice.
 Dates: use ISO 8601 with the local UTC offset.`
 
 export class Assistant {

@@ -3,7 +3,7 @@ import { Mic } from './mic'
 import { SpeechSegmenter, rms } from './segmenter'
 import { transcribe, onModelStatus, warmup } from './stt'
 import { matchWakeWord, takeSentences } from './text'
-import { speak, stopSpeaking } from './tts'
+import { prefetch, speak, stopSpeaking } from './tts'
 
 /**
  * Voice conversations with Ziko.
@@ -213,6 +213,7 @@ class VoiceController {
 
   private enqueue(sentence: string, gen: number): void {
     this.speakQueue.push(sentence)
+    prefetch(sentence)
     if (this.speakingLoop) return
     this.speakingLoop = (async () => {
       this.setMode('speaking', '')

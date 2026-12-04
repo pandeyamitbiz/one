@@ -44,6 +44,7 @@ export interface OneApi {
     list(sinceIso?: string): Promise<MoodLog[]>
     remove(id: string): Promise<void>
   }
+  tts: { synth(text: string): Promise<Uint8Array | null> }
   settings: { get(): Promise<Settings>; set(patch: Partial<Settings>): Promise<Settings> }
   claude: { health(): Promise<ClaudeHealth> }
   briefing(): Promise<string>

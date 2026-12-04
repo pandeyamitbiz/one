@@ -6,7 +6,7 @@ import { useData } from './lib/hooks'
 import { Toasts, ZikoDock } from './components/ui'
 import { Ziko } from './ziko/Ziko'
 import { voice } from './voice/controller'
-import { setPreferredVoice } from './voice/tts'
+import { clearVoiceCache, setPreferredVoice } from './voice/tts'
 import type { ZikoState } from '@shared/types'
 import { Today } from './pages/Today'
 import { Inbox, Library, Search } from './pages/Lists'
@@ -36,6 +36,7 @@ const NAV: { path: string; label: string; ico: string }[] = [
 
 async function loadSettings(): Promise<void> {
   const s = await window.one.settings.get()
+  if (store.get().settings?.voiceGender !== s.voiceGender) clearVoiceCache()
   store.set({ settings: s })
   setPreferredVoice(s.voiceName)
   if (!location.hash.startsWith('#/capture')) voice.configure({ wakeEnabled: s.wakeWordEnabled, wakeWord: s.wakeWord, language: s.language })

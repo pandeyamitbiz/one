@@ -131,6 +131,10 @@ export interface Settings {
   wakeWordEnabled: boolean
   wakeWord: string
   voiceName: string
+  /** Ziko's voice: female by default; Ziko can change it when asked */
+  voiceGender: 'female' | 'male'
+  /** Use natural online voices (falls back to Windows voices when offline) */
+  naturalVoice: boolean
   language: 'auto' | 'en' | 'hi'
   backupFolder: string
   startWithWindows: boolean

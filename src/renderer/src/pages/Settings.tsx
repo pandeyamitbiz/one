@@ -143,7 +143,18 @@ export function Settings(): ReactElement {
           <input type="checkbox" checked={s.wakeWordEnabled} onChange={(e) => void set({ wakeWordEnabled: e.target.checked })} />
           Listen for “Hey Ziko” (detected on this laptop; nothing is sent anywhere until you say it)
         </label>
+        <label className="row" style={{ marginBottom: 8 }}>
+          <input type="checkbox" checked={s.naturalVoice} onChange={(e) => void set({ naturalVoice: e.target.checked })} />
+          Natural human voice (needs internet; the Windows voice below is used when offline). Only Ziko's reply text is sent for this.
+        </label>
         <div className="grid2">
+          <label className="field">
+            Ziko's voice (you can also just ask: “Ziko, switch to a male voice”)
+            <select className="in" value={s.voiceGender} onChange={(e) => void set({ voiceGender: e.target.value as S['voiceGender'] })}>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </select>
+          </label>
           <label className="field">
             Language I speak
             <select className="in" value={s.language} onChange={(e) => void set({ language: e.target.value as S['language'] })}>
@@ -153,7 +164,7 @@ export function Settings(): ReactElement {
             </select>
           </label>
           <label className="field">
-            Ziko's English voice (Hindi replies use a Hindi voice automatically)
+            Offline Windows voice (Hindi replies use a Hindi voice automatically)
             <select
               className="in"
               value={s.voiceName}

@@ -77,6 +77,16 @@ export const TOOLS: ToolDef[] = [
     inputSchema: { type: 'object', properties: {} }
   },
   {
+    name: 'set_voice',
+    description:
+      "Change Ziko's own speaking voice when the user asks (e.g. \"switch to a male voice\", \"use a female voice again\"). Takes effect immediately and is remembered.",
+    inputSchema: {
+      type: 'object',
+      properties: { gender: { type: 'string', enum: ['female', 'male'] } },
+      required: ['gender']
+    }
+  },
+  {
     name: 'log_mood',
     description: "Record the user's mood/energy/stress/sleep.",
     inputSchema: {
@@ -227,6 +237,11 @@ export function callTool(ctx: ToolContext, name: string, args: Record<string, an
         inboxToConfirm: db.listItems({ sortState: 1 }).length,
         latestMood: moods[moods.length - 1] ?? null
       }
+    }
+    case 'set_voice': {
+      if (args.gender !== 'female' && args.gender !== 'male') throw new Error('gender must be "female" or "male"')
+      db.setSetting('settings', { ...db.getSetting<Record<string, unknown>>('settings', {}), voiceGender: args.gender })
+      return { ok: true, voice: args.gender }
     }
     case 'log_mood':
       return db.addMood({

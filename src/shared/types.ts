@@ -159,6 +159,18 @@ export interface Settings {
   backupEnabled: boolean
   /** Let Ziko notice mood, energy and stress in what you write */
   moodTrackingEnabled: boolean
+  /** Ziko speaks reminders, heads-ups and briefings out loud when they happen */
+  proactiveSpeechEnabled: boolean
+  /** Heads-up shortly before something timed is due */
+  headsUpEnabled: boolean
+  /** One nudge when something slips past its due time */
+  overdueNudgesEnabled: boolean
+  /** Hold alerts overnight and give one digest in the morning */
+  quietHoursEnabled: boolean
+  quietStart: string
+  quietEnd: string
+  /** Do not disturb until this time (ISO), or null */
+  dndUntil: string | null
   theme: 'dark' | 'light' | 'system'
 }
 

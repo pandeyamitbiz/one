@@ -19,7 +19,10 @@ export class Mic {
   private stream: MediaStream | null = null
   private node: AudioWorkletNode | null = null
 
-  constructor(private onFrame: (frame: Float32Array) => void) {}
+  constructor(
+    private onFrame: (frame: Float32Array) => void,
+    private onLost: () => void = () => undefined
+  ) {}
 
   get running(): boolean {
     return !!this.ctx
@@ -36,6 +39,12 @@ export class Mic {
   private async open(): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+    })
+    // The mic can end by itself (device unplugged, sleep/resume): tell the owner so it can reopen.
+    this.stream.getAudioTracks().forEach((t) => {
+      t.onended = () => {
+        if (this.stream) this.onLost()
+      }
     })
     this.ctx = new AudioContext({ sampleRate: 16000 })
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }))

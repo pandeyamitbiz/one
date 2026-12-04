@@ -31,6 +31,10 @@ export const FEATURES: Feature[] = [
   { key: 'cameraEnabled', label: 'Webcam scanning', help: 'Lets Scan use the webcam to read documents and receipts.', group: 'Computer', icon: 'camera', keywords: 'scan video' },
   { key: 'moodTrackingEnabled', label: 'Mood tracking', help: 'Ziko notices how you feel from what you write and shows it on Mind.', group: 'Awareness', icon: 'heart', keywords: 'feelings stress energy sleep' },
   { key: 'remindersEnabled', label: 'Reminders', help: 'Nudges you when a task is due.', group: 'Automation', icon: 'bell', keywords: 'due alerts' },
+  { key: 'proactiveSpeechEnabled', label: 'Ziko speaks alerts', help: 'Reminders, heads-ups and the briefing are read out loud when they happen, even if the window is hidden.', group: 'Automation', icon: 'speaker', keywords: 'proactive wake auto voice' },
+  { key: 'headsUpEnabled', label: 'Heads-up before things are due', help: 'A nudge about 15 minutes before something with a time is due.', group: 'Automation', icon: 'clock', keywords: 'upcoming meeting soon event' },
+  { key: 'overdueNudgesEnabled', label: 'Nudge when something is overdue', help: 'One gentle nudge when a task slips past its due time.', group: 'Automation', icon: 'bell', keywords: 'late missed' },
+  { key: 'quietHoursEnabled', label: 'Quiet hours', help: 'Holds alerts overnight (default 22:00 to 07:00) and gives one digest when quiet ends.', group: 'Automation', icon: 'inbox', keywords: 'night sleep silent dnd' },
   { key: 'notificationsEnabled', label: 'Desktop notifications', help: 'Windows pop-ups. Off keeps messages inside the app only.', group: 'Automation', icon: 'inbox', keywords: 'popups toast' },
   { key: 'schedulesEnabled', label: 'Schedules and daily briefing', help: 'Runs your scheduled jobs, such as the morning briefing.', group: 'Automation', icon: 'clock', keywords: 'recurring automations morning' },
   { key: 'backupEnabled', label: 'Daily backup', help: 'Copies your data to the backup folder once a day.', group: 'Automation', icon: 'save', keywords: 'export sync' }

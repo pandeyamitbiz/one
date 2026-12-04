@@ -10,6 +10,7 @@ import { Plan } from './pages/Plan'
 import { Review } from './pages/Review'
 import { Ziko } from './ziko/Ziko'
 import { voice } from './voice/controller'
+import { focus } from './lib/focus'
 import { clearVoiceCache, setPreferredVoice } from './voice/tts'
 import type { ZikoState } from '@shared/types'
 import { Today } from './pages/Today'
@@ -78,6 +79,19 @@ function useBridge(): void {
     // Ziko says out loud what it wants to do, so you can answer on the card (only in the main window).
     if (!location.hash.startsWith('#/overlay') && !location.hash.startsWith('#/capture')) {
       let asked = ''
+      // Ziko wakes by itself: speak reminders, heads-ups and briefings, even while the window is hidden in the tray.
+      offs.push(
+        window.one.on.wakeAlert((a) => {
+          if (!a.say || !store.get().settings?.voiceRepliesEnabled) return
+          const busy = ['listening', 'transcribing', 'thinking', 'speaking'].includes(store.get().voiceMode)
+          if (busy || focus.get()) return // mid-conversation or in a focus session: toast only
+          void speak(a.say).catch(() => undefined)
+        }),
+        window.one.on.resume(() => {
+          void voice.recover()
+          focus.check()
+        })
+      )
       offs.push(
         window.one.on.computer((st) => {
           if (st.pending && st.pending.id !== asked) {

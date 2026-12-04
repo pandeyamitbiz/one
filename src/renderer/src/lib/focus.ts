@@ -40,8 +40,13 @@ export const focus = {
     clearTimeout(timer)
     setZiko('done')
     toast(`Focus done: ${f.minutes} min on “${f.title}”. Take a short break.`)
+    void window.one.notifyDesktop('Focus done', `${f.minutes} minutes on “${f.title}”. Take a short break.`).catch(() => undefined)
     if (store.get().settings) void speak(`Nice work. ${f.minutes} minutes done. Take a short break.`).catch(() => undefined)
     emit()
+  },
+  /** After the laptop wakes from sleep, timers may have been paused: finish if the time has passed. */
+  check(): void {
+    if (current && Date.now() >= current.endsAt) focus.finish()
   },
   stop(): void {
     clearTimeout(timer)

@@ -3,6 +3,8 @@ import { Mic } from './mic'
 import { SpeechSegmenter, rms } from './segmenter'
 import { transcribe, onModelStatus, warmup } from './stt'
 import { matchWakeWord, takeSentences } from './text'
+import { mfcc } from './features'
+import { judge, loadProfile, loadSensitivity, type Verdict } from './wakeProfile'
 import { prefetch, speak, stopSpeaking } from './tts'
 
 /**
@@ -33,6 +35,8 @@ class VoiceController {
   private generation = 0
   private wakeName = 'ziko'
   private language = 'auto'
+  /** while a voice-training recording is running, frames go there and wake detection pauses */
+  private training: { seg: SpeechSegmenter; done: (a: Float32Array | null) => void } | null = null
 
   constructor() {
     onModelStatus((msg) => store.set({ voiceStatus: msg }))
@@ -58,6 +62,44 @@ class VoiceController {
       if (opts.wakeEnabled) void this.startWaiting()
       else if (this.mode === 'waiting') void this.stop()
     }
+  }
+
+  /**
+   * Record one short phrase for voice training ("Hey Ziko"). Resolves with the audio and what Whisper wrote,
+   * or null if nothing was said within the time limit. Wake detection pauses meanwhile.
+   */
+  async recordSample(timeoutMs = 7000): Promise<{ audio: Float32Array; text: string } | null> {
+    if (this.training) return null
+    const wasOff = this.mode === 'off'
+    if (!(await this.ensureMic())) return null
+    this.generation++
+    clearTimeout(this.followUpTimer)
+    const audio = await new Promise<Float32Array | null>((resolve) => {
+      const seg = new SpeechSegmenter({ silenceMs: 500, maxMs: 4000, minMs: 300 })
+      const timer = setTimeout(() => finish(null), timeoutMs)
+      const finish = (a: Float32Array | null): void => {
+        clearTimeout(timer)
+        this.training = null
+        resolve(a)
+      }
+      this.training = { seg, done: finish }
+    })
+    let result: { audio: Float32Array; text: string } | null = null
+    if (audio) {
+      const copy = audio.slice(0)
+      const text = await transcribe(audio, this.language, true).catch(() => '')
+      result = { audio: copy, text }
+    }
+    if (this.wakeEnabled) void this.startWaiting()
+    else if (wasOff) void this.stop()
+    return result
+  }
+
+  /** Same decision the wake word makes, for the "Test it" button in Settings. */
+  check(audio: Float32Array, text: string): { heard: boolean; verdict: Verdict } {
+    const sensitivity = loadSensitivity()
+    const heard = matchWakeWord(text, this.wakeName, { strict: sensitivity < 0.3 }) !== null
+    return { heard, verdict: judge(loadProfile(), mfcc(audio), sensitivity) }
   }
 
   setSession(id: string | null): void {
@@ -132,6 +174,11 @@ class VoiceController {
   private onFrame(frame: Float32Array): void {
     const level = rms(frame)
     store.set({ level: Math.min(1, level * 8) })
+    if (this.training) {
+      const clip = this.training.seg.push(frame)
+      if (clip) this.training.done(clip)
+      return
+    }
     const mode = this.mode
     if (mode === 'speaking') {
       // barge-in: a clearly loud voice over Ziko interrupts it
@@ -156,8 +203,12 @@ class VoiceController {
         if (audio.length > 16000 * 4) return // long talk, not a wake phrase
         const text = await transcribe(audio, this.language, true)
         if (gen !== this.generation) return
-        const rest = matchWakeWord(text, this.wakeName)
+        const sensitivity = loadSensitivity()
+        const rest = matchWakeWord(text, this.wakeName, { strict: sensitivity < 0.3 })
         if (rest === null) return
+        // Whisper heard "Ziko"; if the owner taught Ziko their voice, the sound must match too
+        const verdict = judge(loadProfile(), mfcc(audio), sensitivity)
+        if (!verdict.accepted) return
         if (rest.split(' ').length >= 2) return void (await this.handleUtterance(rest, gen))
         this.setMode('listening', 'Listening…')
         this.armFollowUp()

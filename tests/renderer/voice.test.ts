@@ -55,3 +55,20 @@ describe('voice activity segmenter', () => {
     expect(out).toBeNull()
   })
 })
+
+describe('wake word look-alikes', () => {
+  const sayings = ['Hey Riko', 'Hey Piko.', 'hey viko', 'Hey Biko', 'hey Miko what time is it', 'Hey Tico', 'hey seeko', 'hey Giko', 'hi pico', 'Hey Rico!', 'रीको', 'पीको', 'हे वीको']
+  it.each(sayings)('does not wake on %s', (t) => {
+    expect(matchWakeWord(t)).toBeNull()
+    expect(matchWakeWord(t, 'ziko', { strict: true })).toBeNull()
+  })
+  it('still wakes on real mis-hearings of Ziko', () => {
+    for (const t of ['hey ziko', 'Hey Zico', 'hey Zeeko.', 'Hey Jiko', 'hi zeko', 'ok ziko what is up', 'Hey, Zee-ko']) expect(matchWakeWord(t)).not.toBeNull()
+  })
+  it('strict mode needs a greeting and a plain spelling', () => {
+    expect(matchWakeWord('hey ziko', 'ziko', { strict: true })).toBe('')
+    expect(matchWakeWord('ziko', 'ziko', { strict: true })).toBeNull()
+    expect(matchWakeWord('hey zyko', 'ziko', { strict: true })).toBeNull()
+    expect(matchWakeWord('hey ziko call mom', 'ziko', { strict: true })).toBe('call mom')
+  })
+})

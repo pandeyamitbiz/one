@@ -4,6 +4,7 @@ import { guard, store, useApp } from '../lib/store'
 import { navigate } from '../lib/router'
 import { listVoices, setPreferredVoice, speak } from '../voice/tts'
 import { Ziko } from '../ziko/Ziko'
+import { VoiceTraining } from '../components/VoiceTraining'
 import { EXPRESSIONS, HATS, type Expr, type Hat, type Motion } from '../ziko/model'
 
 const MOTIONS: Motion[] = ['sway', 'hop', 'spin', 'squish', 'nod', 'dance', 'sleep', 'shake']
@@ -184,6 +185,7 @@ export function Settings(): ReactElement {
           <input type="checkbox" checked={s.wakeWordEnabled} onChange={(e) => void set({ wakeWordEnabled: e.target.checked })} />
           Listen for “Hey Ziko” (detected on this laptop; nothing is sent anywhere until you say it)
         </label>
+        <VoiceTraining />
         <label className="row" style={{ marginBottom: 8 }}>
           <input type="checkbox" checked={s.naturalVoice} onChange={(e) => void set({ naturalVoice: e.target.checked })} />
           Natural human voice (needs internet; the Windows voice below is used when offline). Only Ziko's reply text is sent for this.
